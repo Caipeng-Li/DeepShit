@@ -11,22 +11,26 @@ import { MessageInput } from "@/components/chat/message-input";
 export default function ChannelPage() {
   const params = useParams();
   const channelId = params?.channelId as string;
-  const { channels } = useChannels();
+  const { channels, loading: channelsLoading } = useChannels();
   const { messages, loading, sendMessage } = useMessages(channelId);
 
   const channel = channels.find((c) => c.id === channelId);
 
   return (
     <>
-      <div className="flex-1 flex flex-col">
+      <div className="flex min-w-0 flex-1 flex-col">
         <ChannelHeader
-          name={channel?.name || "Loading..."}
+          name={channel?.name || "loading"}
           description={channel?.description}
+          topicFilter={channel?.topic_filter}
+          moderationLevel={channel?.moderation_level}
+          loading={channelsLoading && !channel}
+          messageCount={messages.length}
         />
         <MessageList messages={messages} loading={loading} />
         <MessageInput onSend={sendMessage} />
       </div>
-      <MemberList />
+      <MemberList channelName={channel?.name} />
     </>
   );
 }

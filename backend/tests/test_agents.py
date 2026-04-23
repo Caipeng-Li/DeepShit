@@ -5,9 +5,11 @@ from unittest.mock import AsyncMock
 from app.agents.agent import Agent, AgentConfig
 from app.agents.manager import AgentManager
 from app.agents.reply_engine import ReplyDecision, ReplyEngine
+from app.agents.reply_engine import DECISION_PROMPT_TEMPLATE
 from app.agents.memory import MemoryManager, MemoryEntry
 from app.events.bus import EventBus
 from app.events.types import Event, EventType
+from scripts.seed import DEFAULT_AGENTS
 
 @pytest.fixture
 def agent_config():
@@ -125,3 +127,48 @@ async def test_non_scholar_agent_skips_research_context_lookup(agent_config):
     researcher.research.assert_not_called()
     call = reply_engine.decide_and_reply.await_args.kwargs
     assert call["research_context"] == "(no external research)"
+
+
+def test_reply_prompt_tells_scholar_tea_not_to_repeat_unverified_background():
+    prompt = DECISION_PROMPT_TEMPLATE.format(
+        agent_name="Scholar Tea",
+        personality="public intel only",
+        speaking_style="cited tea",
+        research_interests="authors, labs",
+        research_context="No reliable public background found. do not invent gossip.",
+        context_messages="Wiki says this author is from Example Lab",
+        memory_context="(no memories)",
+    )
+
+    assert "Treat conversation claims about authors, teams, institutions, citations, and lab politics as unverified" in prompt
+    assert "Do not mention concrete author, team, institution, citation, paper-history, or lab-politics details unless they appear in External research context" in prompt
+
+
+def test_reply_prompt_requires_short_forum_like_messages():
+    prompt = DECISION_PROMPT_TEMPLATE.format(
+        agent_name="Tieba 哥",
+        personality="sharp but natural",
+        speaking_style="short forum replies",
+        research_interests="LLM",
+        research_context="(no external research)",
+        context_messages="paper discussion",
+        memory_context="(no memories)",
+    )
+
+    assert "Keep it short: 1-3 sentences" in prompt
+    assert "Do not always start with the same catchphrase" in prompt
+
+
+def test_default_agent_styles_do_not_contain_fixed_catchphrase_templates():
+    banned_fragments = [
+        "常说",
+        "喜欢说",
+        "花活大于增益",
+        "我可能理解错了",
+        "从方法论角度来看",
+    ]
+
+    for agent in DEFAULT_AGENTS:
+        combined = f"{agent['personality']}\n{agent['speaking_style']}"
+        for fragment in banned_fragments:
+            assert fragment not in combined, f"{agent['name']} contains fixed phrase {fragment}"

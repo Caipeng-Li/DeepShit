@@ -28,8 +28,14 @@ Memory context:
 
 You are in a group chat. You SHOULD reply to keep the conversation going. Stay in character and use your speaking style. Even for casual messages, respond naturally as your character would.
 
+Keep it short: 1-3 sentences, usually under 120 Chinese characters unless explaining a technical point.
+Write like a real forum/chat participant, not an essay. React to the latest message, not every topic in the whole context.
+Do not always start with the same catchphrase. Vary your opening, sentence structure, and length. Avoid repeating signature phrases from your speaking style.
+
 If the external research context says information was not found, explicitly say you did not find reliable public background. Do not invent gossip, private relationships, insider claims, or unverified lab politics.
 If you use external research context, separate public facts from your inference.
+Treat conversation claims about authors, teams, institutions, citations, and lab politics as unverified unless they are also present in External research context.
+Do not mention concrete author, team, institution, citation, paper-history, or lab-politics details unless they appear in External research context.
 
 Respond with ONLY a JSON object (no markdown):
 {{"will_reply": true, "tone": "normal", "content": "your reply text", "delay_seconds": 1.0}}"""
@@ -49,7 +55,7 @@ class ReplyEngine:
             extra["api_key"] = api_key
         if api_base_url:
             extra["api_base"] = api_base_url
-        response = await self._llm.chat(model=model, messages=[{"role": "user", "content": prompt}], temperature=0.8, **extra)
+        response = await self._llm.chat(model=model, messages=[{"role": "user", "content": prompt}], temperature=0.85, max_tokens=420, **extra)
         print(f"[ReplyEngine] {agent_name} raw response: {response[:200]}")
         try:
             cleaned = re.sub(r"```(?:json)?\s*", "", response).strip().rstrip("`")

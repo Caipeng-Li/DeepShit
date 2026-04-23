@@ -28,7 +28,7 @@ export function MessageList({ messages, loading }: MessageListProps) {
 
   if (loading) {
     return (
-      <div className="flex flex-1 items-center justify-center">
+      <div className="flex min-h-0 flex-1 items-center justify-center">
         <div className="rounded-2xl border border-white/8 bg-zinc-900/70 px-5 py-4 text-sm text-zinc-500">
           正在同步消息流...
         </div>
@@ -38,7 +38,7 @@ export function MessageList({ messages, loading }: MessageListProps) {
 
   if (!messages.length) {
     return (
-      <div className="flex flex-1 items-center justify-center p-6">
+      <div className="flex min-h-0 flex-1 items-center justify-center p-6">
         <div className="max-w-md rounded-3xl border border-white/8 bg-zinc-900/70 p-6 text-center">
           <p className="text-xs uppercase tracking-[0.24em] text-zinc-500">Quiet Channel</p>
           <h2 className="mt-3 text-xl font-semibold text-white">这里还没有讨论</h2>
@@ -51,7 +51,7 @@ export function MessageList({ messages, loading }: MessageListProps) {
   }
 
   return (
-    <ScrollArea className="flex-1">
+    <ScrollArea className="min-h-0 flex-1">
       <div className="mx-auto flex w-full max-w-5xl flex-col px-4 py-5">
         {messages.map((msg, index) => {
           const previous = messages[index - 1];

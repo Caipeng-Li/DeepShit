@@ -28,7 +28,7 @@ export function MessageInput({ onSend, disabled }: MessageInputProps) {
   };
 
   return (
-    <div className="border-t border-white/8 bg-zinc-950/80 px-4 py-4">
+    <div className="shrink-0 border-t border-white/8 bg-zinc-950/80 px-4 py-4">
       <div className="mx-auto max-w-5xl rounded-3xl border border-white/8 bg-zinc-900/80 p-3 shadow-[0_-10px_40px_rgba(0,0,0,0.18)]">
         <div className="mb-3 flex items-center justify-between px-2">
           <div className="flex items-center gap-2 text-xs text-zinc-500">
@@ -44,14 +44,14 @@ export function MessageInput({ onSend, disabled }: MessageInputProps) {
           <Button type="button" variant="ghost" size="icon-sm" className="text-zinc-500 hover:text-zinc-100">
             <Mic className="size-4" />
           </Button>
-        <Input
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          onKeyDown={handleKeyDown}
-          placeholder="说点什么，比如：这篇论文的实验设计是不是有点虚？"
-          disabled={disabled}
+          <Input
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder="说点什么，比如：这篇论文的实验设计是不是有点虚？"
+            disabled={disabled}
             className="h-12 rounded-2xl border-white/8 bg-zinc-950/80 px-4 text-sm text-white placeholder:text-zinc-600"
-        />
+          />
           <Button
             onClick={handleSend}
             disabled={disabled || !value.trim()}
@@ -60,7 +60,7 @@ export function MessageInput({ onSend, disabled }: MessageInputProps) {
           >
             <SendHorizontal className="size-4" />
             Send
-        </Button>
+          </Button>
         </div>
       </div>
     </div>

@@ -5,7 +5,7 @@ const AGENT_COLORS: Record<string, string> = {
   "Dr. Push": "bg-red-600",
   Wiki: "bg-green-600",
   "Tieba 哥": "bg-orange-600",
-  "Gossip Girl": "bg-pink-600",
+  "Scholar Tea": "bg-pink-600",
   "Devil's Advocate": "bg-purple-600",
   Newbie: "bg-cyan-600",
 };

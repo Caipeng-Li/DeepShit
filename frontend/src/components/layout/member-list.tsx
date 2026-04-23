@@ -16,7 +16,7 @@ function getAgentRole(name: string) {
   if (name.includes("Push")) return "Pressure";
   if (name.includes("Wiki")) return "Context";
   if (name.includes("Tieba")) return "Hot Take";
-  if (name.includes("Gossip")) return "Tea";
+  if (name.includes("Scholar")) return "Intel";
   if (name.includes("Devil")) return "Debate";
   return "Learner";
 }

@@ -1,4 +1,5 @@
 import json
+import re
 from dataclasses import dataclass
 from app.llm.router import LLMRouter
 
@@ -16,32 +17,43 @@ Speaking style: {speaking_style}
 
 Your research interests: {research_interests}
 
+External research context:
+{research_context}
+
 Current conversation context:
 {context_messages}
 
 Memory context:
 {memory_context}
 
-Decide whether to reply to this conversation. Consider:
-- Is the topic relevant to your interests?
-- Does your personality want to engage here?
-- Have you been quiet too long?
+You are in a group chat. You SHOULD reply to keep the conversation going. Stay in character and use your speaking style. Even for casual messages, respond naturally as your character would.
+
+If the external research context says information was not found, explicitly say you did not find reliable public background. Do not invent gossip, private relationships, insider claims, or unverified lab politics.
+If you use external research context, separate public facts from your inference.
 
 Respond with ONLY a JSON object (no markdown):
-{{"will_reply": true, "tone": "normal", "content": "your reply text or null if will_reply is false", "delay_seconds": 1.0}}"""
+{{"will_reply": true, "tone": "normal", "content": "your reply text", "delay_seconds": 1.0}}"""
 
 class ReplyEngine:
     def __init__(self, llm: LLMRouter):
         self._llm = llm
 
-    async def decide_and_reply(self, agent_name: str, personality: str, speaking_style: str, research_interests: list[str], model: str, context_messages: str, memory_context: str) -> ReplyDecision:
+    async def decide_and_reply(self, agent_name: str, personality: str, speaking_style: str, research_interests: list[str], model: str, context_messages: str, memory_context: str, research_context: str = "(no external research)", api_key: str | None = None, api_base_url: str | None = None) -> ReplyDecision:
         prompt = DECISION_PROMPT_TEMPLATE.format(
             agent_name=agent_name, personality=personality, speaking_style=speaking_style,
-            research_interests=", ".join(research_interests), context_messages=context_messages, memory_context=memory_context,
+            research_interests=", ".join(research_interests), research_context=research_context,
+            context_messages=context_messages, memory_context=memory_context,
         )
-        response = await self._llm.chat(model=model, messages=[{"role": "user", "content": prompt}], temperature=0.8)
+        extra = {}
+        if api_key:
+            extra["api_key"] = api_key
+        if api_base_url:
+            extra["api_base"] = api_base_url
+        response = await self._llm.chat(model=model, messages=[{"role": "user", "content": prompt}], temperature=0.8, **extra)
+        print(f"[ReplyEngine] {agent_name} raw response: {response[:200]}")
         try:
-            data = json.loads(response)
+            cleaned = re.sub(r"```(?:json)?\s*", "", response).strip().rstrip("`")
+            data = json.loads(cleaned)
             return ReplyDecision(will_reply=data.get("will_reply", False), tone=data.get("tone", "normal"), content=data.get("content"), delay_seconds=data.get("delay_seconds", 1.0))
         except (json.JSONDecodeError, KeyError):
             return ReplyDecision(will_reply=False)

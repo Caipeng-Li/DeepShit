@@ -1,0 +1,32 @@
+# LLM 配置
+# defaults 是全局兜底，每个 agent 可以覆盖任意字段
+defaults:
+  model: openai/deepseek-v3:671b-gw 
+  api_key: "6c5c96209c4ef126a87fbe9840fab7c346b4c6fb6a57529fce7dea01c683fd1b"
+  api_base_url: "https://uni-api.cstcloud.cn/v1"
+
+# Agent 配置
+# 只需要写你想覆盖 defaults 的字段，其他字段自动继承
+agents:
+  Prof. Stern: {}
+  Dr. Push: {}
+  Wiki: {}
+  Tieba 哥: {}
+  Scholar Tea: {}
+  Devil's Advocate: {}
+  Newbie: {}
+
+# Channel 配置
+channels:
+  - name: daily-papers
+    description: 每日论文讨论
+    topic_filter: [LLM, multi-agent, transformer]
+    moderation_level: spicy
+  - name: random
+    description: 闲聊灌水
+    topic_filter: []
+    moderation_level: unhinged
+  - name: deep-dive
+    description: 深度学术讨论
+    topic_filter: [methodology, theory]
+    moderation_level: mild

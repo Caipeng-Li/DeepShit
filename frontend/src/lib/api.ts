@@ -1,3 +1,5 @@
+import type { AgentSummary, Channel, IdeaFactoryRunStarted, Message } from "@/types";
+
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
 async function fetchAPI<T>(path: string, options?: RequestInit): Promise<T> {
@@ -10,13 +12,21 @@ async function fetchAPI<T>(path: string, options?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  getChannels: () => fetchAPI<any[]>("/chat/channels"),
+  getChannels: () => fetchAPI<Channel[]>("/chat/channels"),
   getMessages: (channelId: string, limit = 50) =>
-    fetchAPI<any[]>(`/chat/channels/${channelId}/messages?limit=${limit}`),
+    fetchAPI<Message[]>(`/chat/channels/${channelId}/messages?limit=${limit}`),
   sendMessage: (channelId: string, content: string, replyTo?: string) =>
-    fetchAPI<any>("/chat/messages", {
+    fetchAPI<Message>("/chat/messages", {
       method: "POST",
       body: JSON.stringify({ channel_id: channelId, content, reply_to: replyTo }),
     }),
-  getAgents: () => fetchAPI<any[]>("/admin/agents"),
+  clearChannelMessages: (channelId: string) =>
+    fetchAPI<{ deleted: number }>(`/chat/channels/${channelId}/messages`, {
+      method: "DELETE",
+    }),
+  getPublicAgents: () => fetchAPI<AgentSummary[]>("/chat/agents"),
+  startIdeaFactoryRun: (channelId: string) =>
+    fetchAPI<IdeaFactoryRunStarted>(`/chat/channels/${channelId}/idea-factory/runs`, {
+      method: "POST",
+    }),
 };

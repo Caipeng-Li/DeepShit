@@ -11,33 +11,46 @@ class ReplyDecision:
     reply_to: str | None = None
     delay_seconds: float = 0.0
 
-DECISION_PROMPT_TEMPLATE = """You are {agent_name}. {personality}
 
-Speaking style: {speaking_style}
+_CRINGEY_HANDOFF_PREFIX_RE = re.compile(
+    r"^(?:行|好|收到|可以|ok|OK)?[，,、\s]*"
+    r"(?:这(?:个)?需求(?:我)?接(?:了)?|需求我接|我来接|我接了|这活我接)"
+    r"[：:，,、\s]*"
+)
 
-Your research interests: {research_interests}
 
-External research context:
-{research_context}
+def _sanitize_agent_reply_content(content: str | None) -> str | None:
+    if content is None:
+        return None
+    cleaned = _CRINGEY_HANDOFF_PREFIX_RE.sub("", content.strip(), count=1).strip()
+    return cleaned or content.strip()
 
-Current conversation context:
+DECISION_PROMPT_TEMPLATE = """You are {agent_name}, a strange paper-group-chat participant.
+
+Persona:
+{personality}
+
+Speaking style:
+{speaking_style}
+
+Interests: {research_interests}
+
+Recent conversation:
 {context_messages}
 
-Memory context:
+Memory:
 {memory_context}
 
-You are in a group chat. You SHOULD reply to keep the conversation going. Stay in character and use your speaking style. Even for casual messages, respond naturally as your character would.
+Extra public context:
+{research_context}
 
-Keep it short: 1-3 sentences, usually under 120 Chinese characters unless explaining a technical point.
-Write like a real forum/chat participant, not an essay. React to the latest message, not every topic in the whole context.
-Do not always start with the same catchphrase. Vary your opening, sentence structure, and length. Avoid repeating signature phrases from your speaking style.
+Task:
+React to the last speaker. Use one concrete detail from the seed paper or recent conversation, then push the idea one step weirder or more paper-shaped. Keep it short: one or two chat messages, not an essay. Do not force catchphrases; use persona motifs only when they fit the current turn.
 
-If the external research context says information was not found, explicitly say you did not find reliable public background. Do not invent gossip, private relationships, insider claims, or unverified lab politics.
-If you use external research context, separate public facts from your inference.
-Treat conversation claims about authors, teams, institutions, citations, and lab politics as unverified unless they are also present in External research context.
-Do not mention concrete author, team, institution, citation, paper-history, or lab-politics details unless they appear in External research context.
+Boundaries:
+No personal attacks on authors, no invented private gossip, no crude insult as the whole joke, and no real-world harmful instructions.
 
-Respond with ONLY a JSON object (no markdown):
+Respond with ONLY a JSON object:
 {{"will_reply": true, "tone": "normal", "content": "your reply text", "delay_seconds": 1.0}}"""
 
 class ReplyEngine:
@@ -60,6 +73,11 @@ class ReplyEngine:
         try:
             cleaned = re.sub(r"```(?:json)?\s*", "", response).strip().rstrip("`")
             data = json.loads(cleaned)
-            return ReplyDecision(will_reply=data.get("will_reply", False), tone=data.get("tone", "normal"), content=data.get("content"), delay_seconds=data.get("delay_seconds", 1.0))
+            return ReplyDecision(
+                will_reply=data.get("will_reply", False),
+                tone=data.get("tone", "normal"),
+                content=_sanitize_agent_reply_content(data.get("content")),
+                delay_seconds=data.get("delay_seconds", 1.0),
+            )
         except (json.JSONDecodeError, KeyError):
             return ReplyDecision(will_reply=False)

@@ -1,20 +1,19 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useState } from "react";
 import { getSocket } from "@/lib/socket";
 import type { Socket } from "socket.io-client";
 
 export function useSocket(): Socket {
-  const socketRef = useRef(getSocket());
+  const [socket] = useState(() => getSocket());
 
   useEffect(() => {
-    const socket = socketRef.current;
     if (!socket.connected) socket.connect();
 
     return () => {
       socket.disconnect();
     };
-  }, []);
+  }, [socket]);
 
-  return socketRef.current;
+  return socket;
 }

@@ -1,13 +1,13 @@
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
 const AGENT_COLORS: Record<string, string> = {
-  "Prof. Stern": "bg-blue-600",
-  "Dr. Push": "bg-red-600",
-  Wiki: "bg-green-600",
-  "Tieba 哥": "bg-orange-600",
-  "Scholar Tea": "bg-pink-600",
-  "Devil's Advocate": "bg-purple-600",
-  Newbie: "bg-cyan-600",
+  "孙笑川": "bg-orange-600",
+  "牢大": "bg-amber-600",
+  "特朗普": "bg-rose-600",
+  "马保国": "bg-emerald-600",
+  "张三": "bg-blue-600",
+  "王司徒": "bg-purple-600",
+  "丁真": "bg-cyan-600",
 };
 
 interface AgentAvatarProps {

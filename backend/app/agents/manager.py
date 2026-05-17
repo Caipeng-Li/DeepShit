@@ -2,21 +2,23 @@ import uuid
 import random
 import time
 import asyncio
+from sqlalchemy import desc, select
 from app.agents.agent import Agent, AgentConfig
-from app.agents.research import AgentResearcher
 from app.agents.reply_engine import ReplyEngine
 from app.agents.channel_bot import ChannelBot
 from app.events.bus import EventBus
 from app.events.payloads import message_event_data
 from app.events.types import Event, EventType
+from app.idea_factory.runner import DEEPSHIT_BOT_ID, DEEPSHIT_PROPOSAL_MARKER
 from app.llm.router import LLMRouter
 from app.database import async_session
 from app.models.message import Message
 
-DEFAULT_MAX_DISCUSSION_MESSAGES = 30
+DEFAULT_MAX_DISCUSSION_MESSAGES = 10
 DEFAULT_SILENCE_THRESHOLD = 3
 DISCUSSION_RESET_SECONDS = 300
-MAX_AGENTS_PER_ROUND = 3
+MAX_AGENTS_PER_ROUND = 2
+RECENT_CONTEXT_LIMIT = 12
 
 
 class _DiscussionState:
@@ -50,7 +52,6 @@ class AgentManager:
         self._event_bus = event_bus
         self._llm = llm
         self._reply_engine = ReplyEngine(llm)
-        self._researcher = AgentResearcher()
         self.channel_bot = ChannelBot()
         self._discussions: dict[uuid.UUID, _DiscussionState] = {}
         self._event_bus.subscribe(EventType.MESSAGE_POSTED, self._on_message_posted)
@@ -58,7 +59,7 @@ class AgentManager:
         self._event_bus.subscribe(EventType.AGENT_CONFIG_CHANGED, self._on_config_changed)
 
     def register_agent(self, config: AgentConfig) -> Agent:
-        agent = Agent(config=config, reply_engine=self._reply_engine, researcher=self._researcher)
+        agent = Agent(config=config, reply_engine=self._reply_engine)
         self._agents[config.id] = agent
         return agent
 
@@ -78,6 +79,10 @@ class AgentManager:
     async def _on_message_posted(self, event: Event) -> None:
         channel_id = uuid.UUID(event.data["channel_id"])
         sender_type = event.data.get("sender_type", "user")
+        sender_id = event.data.get("sender_id")
+
+        if sender_id == str(DEEPSHIT_BOT_ID):
+            return
 
         discussion = self._get_discussion(channel_id)
 
@@ -106,8 +111,6 @@ class AgentManager:
                 content = event.data.get("content", "")
                 mentions = [uuid.UUID(m) for m in event.data.get("mentions", [])]
                 sender_id = event.data.get("sender_id")
-                context_messages = event.data.get("context_messages", content)
-
                 candidates = []
                 for agent in self._agents.values():
                     if not agent.config.is_active:
@@ -129,9 +132,36 @@ class AgentManager:
                 for agent in picked:
                     if discussion.should_stop():
                         break
+                    context_messages = (
+                        await self._load_recent_context_messages(channel_id)
+                        or event.data.get("context_messages", content)
+                    )
                     await self._agent_reply(agent, channel_id, context_messages, discussion)
         finally:
             discussion.processor_running = False
+
+    async def _load_recent_context_messages(
+        self,
+        channel_id: uuid.UUID,
+        limit: int = RECENT_CONTEXT_LIMIT,
+    ) -> str:
+        async with async_session() as session:
+            result = await session.execute(
+                select(Message)
+                .where(Message.channel_id == channel_id)
+                .order_by(desc(Message.created_at))
+                .limit(limit)
+            )
+            messages = list(reversed(result.scalars().all()))
+
+        lines = []
+        for message in messages:
+            content = (getattr(message, "content", None) or "").strip()
+            if not content or content.startswith(DEEPSHIT_PROPOSAL_MARKER):
+                continue
+            sender = getattr(message, "sender_name", None) or getattr(message, "sender_type", None) or "unknown"
+            lines.append(f"{sender}: {content}")
+        return "\n".join(lines)
 
     async def _on_user_message(self, event: Event) -> None:
         await self._on_message_posted(event)

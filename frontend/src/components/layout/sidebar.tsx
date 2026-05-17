@@ -2,13 +2,13 @@
 
 import { ScrollArea } from "@/components/ui/scroll-area";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import type { Channel } from "@/types";
 import { Badge } from "@/components/ui/badge";
-import { BookOpen, Flame, Hash, Plus, Sparkles } from "lucide-react";
+import { BookOpen, Flame, FlaskConical, Hash, Plus, Sparkles } from "lucide-react";
 
 const GROUP_ORDER = [
   { key: "papers", label: "Papers", description: "论文速递" },
@@ -31,7 +31,11 @@ function getChannelMeta(channel: Channel) {
 export function Sidebar() {
   const [channels, setChannels] = useState<Channel[]>([]);
   const params = useParams();
+  const pathname = usePathname();
   const activeId = params?.channelId as string;
+  const factoryChannel = channels.find((channel) => channel.name === "idea-factory");
+  const factoryHref = factoryChannel ? `/channels/${factoryChannel.id}` : "/";
+  const factoryActive = activeId === factoryChannel?.id || pathname === "/";
 
   useEffect(() => {
     api
@@ -68,8 +72,53 @@ export function Sidebar() {
       </div>
       <ScrollArea className="flex-1">
         <div className="space-y-5 p-3">
+          <section>
+            <div className="mb-2 px-2">
+              <div className="text-[11px] uppercase tracking-[0.2em] text-zinc-500">Factory</div>
+              <div className="mt-1 text-xs text-zinc-600">等待 shit 诞生</div>
+            </div>
+            <Link
+              href={factoryHref}
+              className={cn(
+                "group block rounded-2xl border px-3 py-3 transition",
+                factoryActive
+                  ? "border-amber-300/35 bg-amber-300/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]"
+                  : "border-transparent bg-white/[0.025] hover:border-white/8 hover:bg-white/[0.05]"
+              )}
+            >
+              <div className="flex items-start gap-3">
+                <div
+                  className={cn(
+                    "mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ring-1",
+                    factoryActive
+                      ? "bg-amber-300/15 text-amber-100 ring-amber-200/25"
+                      : "bg-zinc-900 text-zinc-400 ring-white/8"
+                  )}
+                >
+                  <FlaskConical className="size-4" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <span className="truncate text-sm font-medium text-zinc-100">Shit Factory</span>
+                    <Badge
+                      variant="outline"
+                      className="rounded-full border-white/10 bg-white/[0.03] px-2 py-0 text-[10px] text-zinc-400"
+                    >
+                      Demo
+                    </Badge>
+                  </div>
+                  <p className="mt-1 line-clamp-2 text-xs leading-5 text-zinc-500">
+                    arXiv 链接或关键词进厂，DeepShit Proposal 出厂。
+                  </p>
+                </div>
+              </div>
+            </Link>
+          </section>
+
           {GROUP_ORDER.map((group) => {
-            const groupedChannels = channels.filter((channel) => getChannelGroup(channel) === group.key);
+            const groupedChannels = channels.filter(
+              (channel) => channel.name !== "idea-factory" && getChannelGroup(channel) === group.key
+            );
             if (!groupedChannels.length) return null;
 
             return (

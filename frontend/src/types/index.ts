@@ -1,3 +1,10 @@
+export interface AgentSummary {
+  id: string;
+  name: string;
+  avatar: string | null;
+  is_active: boolean;
+}
+
 export interface Channel {
   id: string;
   name: string;
@@ -19,17 +26,15 @@ export interface Message {
   created_at: string;
 }
 
-export interface AgentProfile {
-  id: string;
-  name: string;
-  avatar: string | null;
+export interface AgentProfile extends AgentSummary {
   personality: string;
   speaking_style: string;
   research_interests: string[] | null;
   reply_tendency: number;
   model: string;
+  api_key: string | null;
+  api_base_url: string | null;
   content_rating: string;
-  is_active: boolean;
 }
 
 export interface ContentItem {
@@ -41,4 +46,31 @@ export interface ContentItem {
   url: string | null;
   authors: string[] | null;
   tags: string[] | null;
+}
+
+export interface IdeaFactoryRunStarted {
+  channel_id: string;
+  paper_title: string;
+}
+
+export interface DeepShitProposalDocument {
+  title: string;
+  one_line_pitch: string;
+  seed_paper: string;
+  abstract?: string;
+  core_idea?: string;
+  method?: string[];
+  evaluation_plan?: string[];
+  fake_experiments?: string[];
+  why_reviewers_might_buy_it: string;
+  limitations?: string;
+  why_it_is_deepshit?: string;
+  reviewer_2_comment: string;
+  commentary?: string;
+  display_tags?: string[];
+  score: {
+    overall?: number;
+    metrics?: Record<string, number>;
+    verdict?: string;
+  };
 }

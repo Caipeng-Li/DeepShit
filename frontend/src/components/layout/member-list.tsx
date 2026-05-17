@@ -12,13 +12,17 @@ interface MemberListProps {
 }
 
 function getAgentRole(name: string) {
-  if (name.includes("Prof")) return "Method";
-  if (name.includes("Push")) return "Pressure";
-  if (name.includes("Wiki")) return "Context";
-  if (name.includes("Tieba")) return "Hot Take";
-  if (name.includes("Scholar")) return "Intel";
-  if (name.includes("Devil")) return "Debate";
-  return "Learner";
+  const roles: Record<string, string> = {
+    "孙笑川": "Abstract",
+    "牢大": "Legacy",
+    "特朗普": "Hype",
+    "马保国": "Master",
+    "张三": "Loophole",
+    "王司徒": "Outrage",
+    "丁真": "Pure",
+  };
+
+  return roles[name] ?? "Agent";
 }
 
 export function MemberList({ channelName }: MemberListProps) {

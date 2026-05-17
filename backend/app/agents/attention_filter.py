@@ -29,8 +29,8 @@ class AttentionFilter:
         keyword_hits = sum(1 for kw in interests if kw.lower() in content_lower)
         if keyword_hits > 0:
             base += min(keyword_hits * 0.15, 0.4)
+        if ctx.agent_last_active_minutes > 10:
+            base += 0.15
         if ctx.agent_last_active_minutes > 60:
-            base += 0.1
-        if ctx.agent_last_active_minutes > 180:
-            base += 0.1
+            base += 0.15
         return min(base, 0.95)

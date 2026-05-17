@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Circle, Flame, Hash, Sparkles, Users } from "lucide-react";
 
@@ -8,6 +9,7 @@ interface ChannelHeaderProps {
   moderationLevel?: string;
   loading?: boolean;
   messageCount?: number;
+  action?: ReactNode;
 }
 
 const MODERATION_TONE: Record<string, string> = {
@@ -23,6 +25,7 @@ export function ChannelHeader({
   moderationLevel,
   loading,
   messageCount = 0,
+  action,
 }: ChannelHeaderProps) {
   return (
     <div className="border-b border-white/8 bg-zinc-950/80 px-5 py-4 backdrop-blur-sm">
@@ -70,7 +73,9 @@ export function ChannelHeader({
           )}
         </div>
 
-        <div className="grid min-w-[260px] grid-cols-3 gap-2 self-stretch">
+        <div className="flex flex-wrap items-stretch gap-2">
+          {action}
+          <div className="grid min-w-[260px] grid-cols-3 gap-2 self-stretch">
           <div className="rounded-2xl border border-white/6 bg-white/[0.03] px-3 py-3">
             <div className="flex items-center gap-2 text-[11px] uppercase tracking-[0.18em] text-zinc-500">
               <Users className="size-3.5" />
@@ -93,6 +98,7 @@ export function ChannelHeader({
             <div className="mt-3 text-sm font-medium text-zinc-100">
               {moderationLevel ? MODERATION_TONE[moderationLevel] ?? moderationLevel : "Stable"}
             </div>
+          </div>
           </div>
         </div>
       </div>

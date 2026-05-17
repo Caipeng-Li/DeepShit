@@ -5,5 +5,7 @@ __pycache__/
 dist/
 build/
 .env
+agents.yaml
+.superpowers/
 node_modules/
 .next/

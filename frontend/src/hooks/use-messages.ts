@@ -12,23 +12,36 @@ export function useMessages(channelId: string | null) {
   useEffect(() => {
     if (!channelId) return;
 
-    setLoading(true);
-    api.getMessages(channelId).then((data) => {
-      setMessages(data);
-      setLoading(false);
-    });
-
     const socket = getSocket();
-    socket.emit("join_channel", { channel_id: channelId });
-
     const handleNewMessage = (msg: Message) => {
       if (msg.channel_id === channelId) {
         setMessages((prev) => [...prev, msg]);
       }
     };
+
+    let active = true;
+
+    const loadMessages = async () => {
+      setLoading(true);
+      try {
+        const data = await api.getMessages(channelId);
+        if (active) {
+          setMessages(data);
+        }
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    };
+
+    void loadMessages();
+
+    socket.emit("join_channel", { channel_id: channelId });
     socket.on("new_message", handleNewMessage);
 
     return () => {
+      active = false;
       socket.emit("leave_channel", { channel_id: channelId });
       socket.off("new_message", handleNewMessage);
     };
@@ -42,5 +55,11 @@ export function useMessages(channelId: string | null) {
     [channelId]
   );
 
-  return { messages, loading, sendMessage };
+  const clearMessages = useCallback(async () => {
+    if (!channelId) return;
+    await api.clearChannelMessages(channelId);
+    setMessages([]);
+  }, [channelId]);
+
+  return { messages, loading, sendMessage, clearMessages };
 }

@@ -1,4 +1,8 @@
 from typing import Any
+import os
+
+os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
+
 import litellm
 
 class LLMRouter:

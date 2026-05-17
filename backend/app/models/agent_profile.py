@@ -18,6 +18,8 @@ class AgentProfile(Base):
     humor: Mapped[float] = mapped_column(Float, default=0.5)
     gossip_level: Mapped[float] = mapped_column(Float, default=0.3)
     model: Mapped[str] = mapped_column(String(64), nullable=False)
+    api_key: Mapped[str | None] = mapped_column(String(256))
+    api_base_url: Mapped[str | None] = mapped_column(String(256))
     content_rating: Mapped[str] = mapped_column(String(16), default="mild")
     channels: Mapped[list[uuid.UUID] | None] = mapped_column(ARRAY(UUID(as_uuid=True)))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)

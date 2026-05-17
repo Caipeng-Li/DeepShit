@@ -14,6 +14,7 @@ class MessageRead(BaseModel):
     thread_id: uuid.UUID | None
     sender_type: str
     sender_id: uuid.UUID
+    sender_name: str | None = None
     reply_to: uuid.UUID | None
     content: str
     content_items: list[uuid.UUID] | None

@@ -1,4 +1,15 @@
+import asyncio
 import random
+
+from sqlalchemy import select
+
+from app.config import settings
+from app.content.dispatcher import CHANNEL_BOT_ID, CHANNEL_BOT_NAME
+from app.events.bus import EventBus
+from app.events.payloads import message_event_data
+from app.events.types import Event, EventType
+from app.models.channel import Channel
+from app.models.message import Message
 from tasks.celery_app import celery_app
 
 CHAT_SEEDS = [
@@ -11,8 +22,50 @@ CHAT_SEEDS = [
 
 @celery_app.task
 def trigger_idle_chat():
-    if random.random() < 0.3:
-        seed = random.choice(CHAT_SEEDS)
-        print(f"Idle chat triggered: {seed}")
-        return seed
-    return None
+    return asyncio.run(_trigger_idle_chat())
+
+
+async def _trigger_idle_chat(
+    *,
+    session_factory=None,
+    event_bus=None,
+    random_value: float | None = None,
+    seed_picker=None,
+) -> str | None:
+    from app.database import async_session
+
+    chance = random.random() if random_value is None else random_value
+    if chance >= 0.3:
+        return None
+
+    seed_picker = seed_picker or random.choice
+    seed = seed_picker(CHAT_SEEDS)
+
+    owns_bus = event_bus is None
+    event_bus = event_bus or EventBus(redis_url=settings.redis_url, enable_redis=True)
+    session_factory = session_factory or async_session
+
+    async with session_factory() as session:
+        result = await session.execute(select(Channel).where(Channel.name == "random"))
+        channel = result.scalars().first()
+        if channel is None:
+            print("Idle chat skipped: random channel not found")
+            return None
+
+        message = Message(
+            channel_id=channel.id,
+            sender_type="bot",
+            sender_id=CHANNEL_BOT_ID,
+            sender_name=CHANNEL_BOT_NAME,
+            content=seed,
+        )
+        session.add(message)
+        await session.commit()
+        await session.refresh(message)
+        await event_bus.publish(Event(type=EventType.MESSAGE_POSTED, data=message_event_data(message)))
+
+    if owns_bus:
+        await event_bus.stop()
+
+    print(f"Idle chat triggered: {seed}")
+    return seed

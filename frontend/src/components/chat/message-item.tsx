@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { AgentAvatar } from "@/components/agents/agent-avatar";
 import type { DeepShitProposalDocument, Message } from "@/types";
 import { motion } from "framer-motion";
@@ -69,33 +70,88 @@ function parseProposalDocument(content: string): DeepShitProposalDocument | null
   }
 }
 
+function useCountUp(target: number, duration = 1200) {
+  const [value, setValue] = useState(0);
+  useEffect(() => {
+    const start = performance.now();
+    let raf: number;
+    const tick = (now: number) => {
+      const progress = Math.min((now - start) / duration, 1);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      setValue(eased * target);
+      if (progress < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [target, duration]);
+  return value;
+}
+
+function AnimatedScore({ value, isPercent }: { value: number; isPercent: boolean }) {
+  const animated = useCountUp(value);
+  return <span className="text-zinc-200">{isPercent ? Math.round(animated) : animated.toFixed(1)}</span>;
+}
+
+function AnimatedBar({ target }: { target: number }) {
+  const animated = useCountUp(target);
+  return (
+    <div className="h-2 overflow-hidden rounded-full bg-white/[0.06]">
+      <div
+        className="h-full rounded-full bg-amber-300 transition-none"
+        style={{ width: `${Math.max(0, Math.min(animated, 100))}%` }}
+      />
+    </div>
+  );
+}
+
 function ProposalArtifactCard({ proposal }: { proposal: DeepShitProposalDocument }) {
   const metrics = proposal.score.metrics ?? {};
   const commentary = proposal.commentary?.trim() || DEFAULT_PROPOSAL_COMMENTARY;
   const displayTags = proposal.display_tags?.length ? proposal.display_tags : DEFAULT_DISPLAY_TAGS;
+  const overallAnimated = useCountUp(proposal.score.overall ?? 0);
 
   return (
-    <div className="mt-3 overflow-hidden rounded-3xl border border-amber-200/15 bg-zinc-950">
+    <motion.div
+      initial={{ opacity: 0, scale: 0.92, y: 24 }}
+      animate={{ opacity: 1, scale: 1, y: 0 }}
+      transition={{ type: "spring", duration: 0.7, bounce: 0.25 }}
+      className="mt-3 overflow-hidden rounded-3xl border border-amber-200/15 bg-zinc-950 shadow-[0_0_60px_rgba(251,191,36,0.08)]"
+    >
       <div className="grid lg:grid-cols-[minmax(0,1fr)_260px]">
         <div className="space-y-5 p-5">
-          <div className="flex flex-wrap items-center gap-2">
+          <motion.div
+            initial={{ opacity: 0, x: -12 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ delay: 0.2 }}
+            className="flex flex-wrap items-center gap-2"
+          >
             <Badge className="rounded-full bg-amber-300 px-3 py-1 text-zinc-950">Research Proposal</Badge>
             <Badge variant="outline" className="rounded-full border-white/10 bg-white/[0.04] px-3 py-1 text-zinc-400">
               Seed: {proposal.seed_paper}
             </Badge>
-          </div>
+          </motion.div>
 
-          <div>
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.3 }}>
             <h2 className="text-2xl font-semibold leading-tight text-white">{proposal.title}</h2>
             <p className="mt-3 text-base leading-7 text-amber-100/90">{proposal.one_line_pitch}</p>
-          </div>
+          </motion.div>
 
-          <section className="border-l-2 border-amber-300/70 pl-4">
+          <motion.section
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ delay: 0.45 }}
+            className="border-l-2 border-amber-300/70 pl-4"
+          >
             <p className="text-[11px] uppercase tracking-[0.2em] text-zinc-500">评语</p>
             <p className="mt-2 text-base leading-8 text-zinc-100">{commentary}</p>
-          </section>
+          </motion.section>
 
-          <div className="flex flex-wrap gap-2">
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ delay: 0.55 }}
+            className="flex flex-wrap gap-2"
+          >
             {displayTags.map((tag) => (
               <span
                 key={tag}
@@ -104,45 +160,46 @@ function ProposalArtifactCard({ proposal }: { proposal: DeepShitProposalDocument
                 {tag}
               </span>
             ))}
-          </div>
+          </motion.div>
 
-          <div className="border-t border-white/8 pt-4">
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ delay: 0.65 }}
+            className="border-t border-white/8 pt-4"
+          >
             <p className="text-[11px] uppercase tracking-[0.2em] text-zinc-500">Reviewer #2</p>
             <p className="mt-2 text-sm italic leading-7 text-zinc-100">
               &quot;{proposal.reviewer_2_comment}&quot;
             </p>
-          </div>
+          </motion.div>
         </div>
 
         <aside className="border-t border-white/8 bg-amber-300/[0.04] p-5 lg:border-l lg:border-t-0">
           <p className="text-[11px] uppercase tracking-[0.2em] text-zinc-500">Proposal Score</p>
           <div className="mt-3 text-4xl font-semibold text-amber-200">
-            {proposal.score.overall?.toFixed(1) ?? "--"}
+            {overallAnimated.toFixed(1)}
           </div>
           <div className="mt-5 space-y-3">
             {SCORE_ORDER.map((label) => {
               const value = metrics[label];
               if (value === undefined) return null;
-              const normalized = label.includes("率") || label.includes("幻觉") ? value : value * 10;
+              const isPercent = label.includes("率") || label.includes("幻觉");
+              const normalized = isPercent ? value : value * 10;
               return (
                 <div key={label}>
                   <div className="mb-1 flex items-center justify-between text-xs">
                     <span className="text-zinc-400">{label}</span>
-                    <span className="text-zinc-200">{value}</span>
+                    <AnimatedScore value={value} isPercent={isPercent} />
                   </div>
-                  <div className="h-2 overflow-hidden rounded-full bg-white/[0.06]">
-                    <div
-                      className="h-full rounded-full bg-amber-300"
-                      style={{ width: `${Math.max(0, Math.min(normalized, 100))}%` }}
-                    />
-                  </div>
+                  <AnimatedBar target={normalized} />
                 </div>
               );
             })}
           </div>
         </aside>
       </div>
-    </div>
+    </motion.div>
   );
 }
 

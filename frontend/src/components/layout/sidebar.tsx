@@ -8,19 +8,7 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import type { Channel } from "@/types";
 import { Badge } from "@/components/ui/badge";
-import { BookOpen, Flame, FlaskConical, Hash, Plus, Sparkles } from "lucide-react";
-
-const GROUP_ORDER = [
-  { key: "papers", label: "Papers", description: "论文速递" },
-  { key: "discussion", label: "Discussion", description: "深度讨论" },
-  { key: "social", label: "Social", description: "围观闲聊" },
-] as const;
-
-function getChannelGroup(channel: Channel) {
-  if (channel.name.includes("paper")) return "papers";
-  if (channel.name.includes("deep")) return "discussion";
-  return "social";
-}
+import { BookOpen, ChevronDown, Flame, FlaskConical, Hash, Sparkles } from "lucide-react";
 
 function getChannelMeta(channel: Channel) {
   if (channel.name.includes("paper")) return { icon: BookOpen, badge: "Hot", count: "18 new" };
@@ -30,12 +18,14 @@ function getChannelMeta(channel: Channel) {
 
 export function Sidebar() {
   const [channels, setChannels] = useState<Channel[]>([]);
+  const [showOtherChannels, setShowOtherChannels] = useState(false);
   const params = useParams();
   const pathname = usePathname();
   const activeId = params?.channelId as string;
   const factoryChannel = channels.find((channel) => channel.name === "idea-factory");
   const factoryHref = factoryChannel ? `/channels/${factoryChannel.id}` : "/";
   const factoryActive = activeId === factoryChannel?.id || pathname === "/";
+  const otherChannels = channels.filter((channel) => channel.name !== "idea-factory");
 
   useEffect(() => {
     api
@@ -115,31 +105,29 @@ export function Sidebar() {
             </Link>
           </section>
 
-          {GROUP_ORDER.map((group) => {
-            const groupedChannels = channels.filter(
-              (channel) => channel.name !== "idea-factory" && getChannelGroup(channel) === group.key
-            );
-            if (!groupedChannels.length) return null;
-
-            return (
-              <section key={group.key}>
-                <div className="mb-2 flex items-center justify-between px-2">
-                  <div>
-                    <div className="text-[11px] uppercase tracking-[0.2em] text-zinc-500">
-                      {group.label}
-                    </div>
-                    <div className="mt-1 text-xs text-zinc-600">{group.description}</div>
+          {otherChannels.length > 0 && (
+            <section>
+              <button
+                type="button"
+                onClick={() => setShowOtherChannels((v) => !v)}
+                className="mb-2 flex w-full items-center justify-between px-2 text-left"
+              >
+                <div>
+                  <div className="text-[11px] uppercase tracking-[0.2em] text-zinc-500">
+                    Other Channels
                   </div>
-                  <button
-                    type="button"
-                    className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/6 bg-white/[0.03] text-zinc-500 transition hover:text-zinc-200"
-                    aria-label="Create channel placeholder"
-                  >
-                    <Plus className="size-3.5" />
-                  </button>
+                  <div className="mt-1 text-xs text-zinc-600">{otherChannels.length} channels</div>
                 </div>
+                <ChevronDown
+                  className={cn(
+                    "size-4 text-zinc-500 transition-transform",
+                    showOtherChannels && "rotate-180"
+                  )}
+                />
+              </button>
+              {showOtherChannels && (
                 <div className="space-y-1.5">
-                  {groupedChannels.map((channel) => {
+                  {otherChannels.map((channel) => {
                     const meta = getChannelMeta(channel);
                     const Icon = meta.icon;
 
@@ -193,9 +181,9 @@ export function Sidebar() {
                     );
                   })}
                 </div>
-              </section>
-            );
-          })}
+              )}
+            </section>
+          )}
         </div>
       </ScrollArea>
     </div>

@@ -16,10 +16,8 @@ function getAgentRole(name: string) {
     "孙笑川": "Abstract",
     "牢大": "Legacy",
     "特朗普": "Hype",
-    "马保国": "Master",
-    "张三": "Loophole",
-    "王司徒": "Outrage",
-    "丁真": "Pure",
+    "秦川": "Scholar",
+    "奶龙": "Chaos",
   };
 
   return roles[name] ?? "Agent";

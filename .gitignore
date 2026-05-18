@@ -9,3 +9,4 @@ agents.yaml
 .superpowers/
 node_modules/
 .next/
+docs

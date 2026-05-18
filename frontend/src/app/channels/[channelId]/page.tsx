@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useParams } from "next/navigation";
 import { useMessages } from "@/hooks/use-messages";
 import { useChannels } from "@/hooks/use-channels";
@@ -9,8 +9,32 @@ import { ChannelHeader } from "@/components/layout/channel-header";
 import { MemberList } from "@/components/layout/member-list";
 import { MessageList } from "@/components/chat/message-list";
 import { MessageInput } from "@/components/chat/message-input";
+import { FactoryProgress } from "@/components/chat/factory-progress";
 import { Button } from "@/components/ui/button";
 import { FlaskConical, Trash2 } from "lucide-react";
+
+const PROPOSAL_MARKER = "<!-- deepshit-proposal -->";
+
+type FactoryStage = "idle" | "fetching" | "discussing" | "synthesizing" | "done";
+
+function deriveFactoryStage(messages: { sender_type: string; sender_name?: string; content: string }[], startingFactory: boolean): FactoryStage {
+  if (messages.length === 0 && !startingFactory) return "idle";
+
+  const lastPaperIndex = messages.findLastIndex(
+    (m) => m.sender_type === "bot" && (m.sender_name || "") === "Channel Bot"
+  );
+  const hasProposalAfterPaper = messages.slice(lastPaperIndex + 1).some(
+    (m) => m.content.startsWith(PROPOSAL_MARKER)
+  );
+
+  if (hasProposalAfterPaper) return "done";
+  if (lastPaperIndex >= 0) {
+    const agentMsgsAfterPaper = messages.slice(lastPaperIndex + 1).filter((m) => m.sender_type === "agent");
+    return agentMsgsAfterPaper.length >= 6 ? "synthesizing" : "discussing";
+  }
+  if (startingFactory) return "fetching";
+  return "idle";
+}
 
 export default function ChannelPage() {
   const params = useParams();
@@ -23,6 +47,11 @@ export default function ChannelPage() {
 
   const channel = channels.find((c) => c.id === channelId);
   const isFactoryChannel = channel?.name === "idea-factory";
+
+  const factoryStage = useMemo(
+    () => (isFactoryChannel ? deriveFactoryStage(messages, startingFactory) : "idle"),
+    [messages, startingFactory, isFactoryChannel]
+  );
 
   const startIdeaFactory = async () => {
     if (!channelId || startingFactory) return;
@@ -88,6 +117,9 @@ export default function ChannelPage() {
             ) : undefined
           }
         />
+        {isFactoryChannel && factoryStage !== "idle" && factoryStage !== "done" && (
+          <FactoryProgress stage={factoryStage} />
+        )}
         {factoryError && (
           <div className="border-b border-red-300/15 bg-red-400/10 px-5 py-2 text-sm text-red-100">
             {factoryError}

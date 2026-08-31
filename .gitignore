@@ -10,3 +10,5 @@ agents.yaml
 node_modules/
 .next/
 docs
+backend/data/runs/
+backend/data/runs-archive/

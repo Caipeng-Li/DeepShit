@@ -1,5 +1,10 @@
+import json
 import uuid
+from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import JSONResponse
+
+RUNS_DIR = Path(__file__).resolve().parents[2] / "data" / "runs"
 from sqlalchemy import delete, desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_session
@@ -86,3 +91,32 @@ async def start_idea_factory_run(
         message = str(exc)
         status_code = status.HTTP_404_NOT_FOUND if "not found" in message.lower() else status.HTTP_400_BAD_REQUEST
         raise HTTPException(status_code=status_code, detail=message) from exc
+
+
+@router.get("/runs")
+async def list_runs():
+    if not RUNS_DIR.exists():
+        return []
+    files = sorted(RUNS_DIR.glob("*.json"), reverse=True)
+    runs = []
+    for f in files[:50]:
+        try:
+            data = json.loads(f.read_text())
+            runs.append({
+                "id": data.get("id", f.stem),
+                "timestamp": data.get("timestamp"),
+                "paper_title": data.get("seed_paper", {}).get("title"),
+                "proposal_title": data.get("proposal", {}).get("title"),
+            })
+        except (json.JSONDecodeError, KeyError):
+            continue
+    return runs
+
+
+@router.get("/runs/{run_id}")
+async def get_run(run_id: str):
+    filepath = RUNS_DIR / f"{run_id}.json"
+    if not filepath.exists():
+        raise HTTPException(status_code=404, detail="Run not found")
+    data = json.loads(filepath.read_text())
+    return JSONResponse(content=data)

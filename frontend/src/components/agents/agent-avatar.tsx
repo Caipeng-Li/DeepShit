@@ -28,8 +28,8 @@ export function AgentAvatar({ name, avatar, size = "md" }: AgentAvatarProps) {
   const src = avatar || AGENT_AVATARS[name];
 
   return (
-    <Avatar className={sizeClass}>
-      {src && <AvatarImage src={src} />}
+    <Avatar className={`${sizeClass} overflow-hidden`}>
+      {src && <AvatarImage src={src} className="object-cover" />}
       <AvatarFallback className={`${colorClass} text-white`}>
         {name.slice(0, 2)}
       </AvatarFallback>

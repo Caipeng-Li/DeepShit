@@ -35,15 +35,24 @@ export function useMessages(channelId: string | null) {
       }
     };
 
+    const joinChannel = () => {
+      socket.emit("join_channel", { channel_id: channelId });
+    };
+
     void loadMessages();
 
-    socket.emit("join_channel", { channel_id: channelId });
     socket.on("new_message", handleNewMessage);
+    if (socket.connected) {
+      joinChannel();
+    } else {
+      socket.once("connect", joinChannel);
+    }
 
     return () => {
       active = false;
       socket.emit("leave_channel", { channel_id: channelId });
       socket.off("new_message", handleNewMessage);
+      socket.off("connect", joinChannel);
     };
   }, [channelId]);
 

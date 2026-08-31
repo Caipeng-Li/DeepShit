@@ -15,8 +15,13 @@ from app.idea_factory.runner import (
     DEFAULT_FINALIZER_IDLE_SECONDS,
     DEFAULT_FINALIZER_MAX_WAIT_SECONDS,
     DEFAULT_MIN_AGENT_MESSAGES_BEFORE_FINISH,
+    DEFAULT_PRESET_FETCH_DELAY_SECONDS,
+    DEFAULT_PRESET_STAGE_DELAY_SECONDS,
+    FACTORY_AGENT_ORDER,
+    FACTORY_PERSONA_AGENT_ORDER,
     IDEA_FACTORY_CHANNEL_NAME,
     DeepShitProposalDocument,
+    FactoryAgentRuntime,
     IdeaFactoryModelConfig,
     IdeaFactoryRunner,
     load_idea_factory_model_config,
@@ -24,6 +29,12 @@ from app.idea_factory.runner import (
     _parse_json_object,
 )
 from app.providers.base import ContentItemData
+from app.idea_factory.presets import PRESETS
+
+
+@pytest.fixture(autouse=True)
+def isolate_run_history(tmp_path, monkeypatch):
+    monkeypatch.setattr("app.idea_factory.runner.DEFAULT_RUNS_DIR", tmp_path)
 
 
 class _FakeProvider:
@@ -56,6 +67,9 @@ class _FakeResult:
     def all(self):
         return self._rows
 
+    def first(self):
+        return self._rows[0] if self._rows else None
+
 
 class _FakeSession:
     def __init__(self, channel, messages=None, content_items=None):
@@ -69,6 +83,8 @@ class _FakeSession:
         return self.channel
 
     async def execute(self, query):
+        if "FROM agent_profiles" in str(query):
+            return _FakeResult([])
         if "content_items.url" in str(query):
             return _FakeResult([item.url for item in self.content_items if item.url])
         if "FROM content_items" in str(query):
@@ -78,7 +94,7 @@ class _FakeSession:
     def add(self, row):
         if hasattr(row, "channel_id"):
             self.added.append(row)
-            self.messages.append(row)
+            self.messages.insert(0, row)
         else:
             self.content_items.append(row)
 
@@ -111,6 +127,18 @@ class _FakeLLM:
         return self.response
 
 
+class _SequenceLLM:
+    def __init__(self, responses):
+        self.responses = list(responses)
+        self.calls = []
+
+    async def chat(self, **kwargs):
+        self.calls.append(kwargs)
+        if not self.responses:
+            raise AssertionError("unexpected LLM call")
+        return self.responses.pop(0)
+
+
 class _SlowLLM:
     def __init__(self):
         self.calls = []
@@ -139,21 +167,7 @@ class _LateReplyDuringSynthesisLLM:
                     created_at=self.now + timedelta(seconds=1),
                 ),
             )
-        return json.dumps(
-            {
-                "title": f"Stable Proposal Attempt {self.calls}",
-                "one_line_pitch": "stable",
-                "seed_paper": "A Very Serious Agent Paper",
-                "abstract": "abstract",
-                "core_idea": "core",
-                "method": ["m"],
-                "fake_experiments": ["e"],
-                "why_reviewers_might_buy_it": "why buy",
-                "why_it_is_deepshit": "why",
-                "reviewer_2_comment": "comment",
-                "score": {"overall": 8, "metrics": {}, "verdict": "ok"},
-            }
-        )
+        return json.dumps(_proposal_payload(title=f"稳定提案第{self.calls}版"), ensure_ascii=False)
 
 
 def _factory_channel(channel_id=None):
@@ -177,6 +191,43 @@ def _paper():
         metadata={"published": "2026-05-05"},
         fetched_at=datetime.now(timezone.utc),
     )
+
+
+def _proposal_payload(title="基于群聊争论的组会生存评测框架"):
+    return {
+        "title": title,
+        "one_line_pitch": "把多智能体争论评估改造成一套可演示的组会生存预测器。",
+        "seed_paper": "A Very Serious Agent Paper",
+        "abstract": "本提案把种子论文中的多智能体争论评估迁移到组会场景，构建输入、判分和反馈闭环，并计划验证其稳定性。",
+        "core_idea": "使用论文中的 multi-agent debate 机制，让多个角色对汇报内容交叉打分并预测组会存活率。",
+        "method": [
+            "将汇报文本切分为 claim 并构造角色化评审输入",
+            "使用 multi-agent debate 聚合相互冲突的评审信号",
+            "输出组会生存分数、风险解释和雷达图",
+        ],
+        "evaluation_plan": [
+            "与单一 LLM judge 和随机打分 baseline 对比",
+            "评估分数稳定性、人工一致性和校准误差",
+            "对角色数量与争论轮次进行消融实验",
+        ],
+        "why_reviewers_might_buy_it": "问题具体、机制完整，而且能画出非常像论文的雷达图。",
+        "limitations": "组会存活率缺少客观真值，可能最终只能让导师本人负责标注。",
+        "reviewer_2_comment": "方法看起来异常完整，但我拒绝成为这套系统的标注员。",
+        "commentary": "优点是评估闭环非常完整，缺点是明天就得找导师标数据。",
+        "display_tags": ["导师即标注员", "可画生存曲线", "适合组会实测"],
+        "score": {
+            "overall": 8.6,
+            "metrics": {
+                "离谱度": 9.0,
+                "学术伪装度": 8.8,
+                "逻辑飞跃优雅度": 8.4,
+                "审稿人血压值": 8.9,
+                "组会存活率": 42,
+                "骗到经费概率": 67,
+            },
+            "verdict": "离谱，但已经完整到让人担心它真的会被实现。",
+        },
+    }
 
 
 def test_idea_factory_model_config_can_override_default_agent_model(tmp_path):
@@ -203,7 +254,7 @@ idea_factory:
 
 
 @pytest.mark.asyncio
-async def test_start_posts_seed_paper_into_idea_factory_channel_and_schedules_finalizer():
+async def test_start_selects_preset_without_calling_provider_or_llm():
     channel = _factory_channel()
     session = _FakeSession(channel)
     provider = _FakeProvider([_paper()])
@@ -215,13 +266,14 @@ async def test_start_posts_seed_paper_into_idea_factory_channel_and_schedules_fi
         event_bus=bus,
         provider=provider,
         llm=_FakeLLM("{}"),
+        preset_picker=lambda: PRESETS[0],
         schedule_task=lambda coro: scheduled.append(coro),
     )
 
     result = await runner.start(channel.id)
 
     assert result.channel_id == channel.id
-    assert result.paper_title == "pending"
+    assert result.paper_title == PRESETS[0].paper.title
     assert provider.filters is None
     assert not session.added
     assert bus.publish.call_count == 0
@@ -230,19 +282,29 @@ async def test_start_posts_seed_paper_into_idea_factory_channel_and_schedules_fi
 
 
 @pytest.mark.asyncio
-async def test_run_fetches_paper_posts_it_and_schedules_finalizer():
+async def test_run_executes_real_isolated_pipeline_and_posts_complete_report():
     channel = _factory_channel()
     session = _FakeSession(channel)
     provider = _FakeProvider([_paper()])
     bus = AsyncMock()
-    scheduled = []
+    llm = _SequenceLLM(
+        [
+            "📋 论文拆解：\n核心贡献：用 multi-agent debate 做评估。\n技术路线：多个角色交叉判断。\n关键发现：争论能暴露不稳定信号。\n值得延伸的方向：组会风险评估。",
+            "把 debate score 接到导师已读不回上，做个回复真伪检测器。",
+            "把 debate 装进全球最大的科研项目急救舱，恢复所有快死的 idea，tremendous。",
+            "多个 judge 争最后一票，这就是评估的最后一攻。Mamba out。",
+            "建议让食堂例汤参加 multi-agent debate，输的那碗负责写 rebuttal。（安详）",
+            json.dumps(_proposal_payload(), ensure_ascii=False),
+        ]
+    )
 
     runner = IdeaFactoryRunner(
         session_factory=lambda: _FakeSessionContext(session),
         event_bus=bus,
         provider=provider,
-        llm=_FakeLLM("{}"),
-        schedule_task=lambda coro: scheduled.append(coro),
+        llm=llm,
+        stage_delay_seconds=0,
+        finalizer_delay_seconds=0,
     )
 
     await runner.run(channel.id)
@@ -250,21 +312,35 @@ async def test_run_fetches_paper_posts_it_and_schedules_finalizer():
     assert provider.filters["max_results"] == 20
     assert provider.filters["keywords"] == ["LLM", "agent evaluation"]
 
-    assert len(session.added) == 1
-    message = session.added[0]
-    assert message.channel_id == channel.id
-    assert message.sender_type == "bot"
-    assert message.sender_name == "Channel Bot"
-    assert "A Very Serious Agent Paper" in message.content
+    assert [message.sender_name for message in session.added] == [
+        "Channel Bot",
+        *FACTORY_AGENT_ORDER,
+        "DeepShit Bot",
+    ]
+    assert "A Very Serious Agent Paper" in session.added[0].content
+    assert session.added[-1].content.startswith(DEEPSHIT_PROPOSAL_MARKER)
+    proposal = json.loads(
+        session.added[-1].content.removeprefix(DEEPSHIT_PROPOSAL_MARKER).strip()
+    )
+    assert proposal["method"]
+    assert proposal["evaluation_plan"]
+    assert len(proposal["display_tags"]) == 3
 
-    bus.publish.assert_called_once()
-    published = bus.publish.call_args.args[0]
-    assert published.type == EventType.MESSAGE_POSTED
-    assert published.data["channel_id"] == str(channel.id)
-    assert published.data["sender_name"] == "Channel Bot"
+    assert bus.publish.call_count == 7
+    agent_events = [
+        call.args[0]
+        for call in bus.publish.call_args_list
+        if call.args[0].data["sender_type"] == "agent"
+    ]
+    assert len(agent_events) == 5
+    assert all(event.data["suppress_agent_replies"] is True for event in agent_events)
 
-    assert len(scheduled) == 1
-    scheduled[0].close()
+    comic_prompts = [
+        call["messages"][1]["content"]
+        for call in llm.calls[1:5]
+    ]
+    assert all("秦川的专业拆解" in prompt for prompt in comic_prompts)
+    assert all("孙笑川:" not in prompt and "特朗普:" not in prompt for prompt in comic_prompts)
 
 
 @pytest.mark.asyncio
@@ -306,9 +382,9 @@ async def test_run_skips_papers_already_used_in_factory_channel():
         schedule_task=lambda coro: coro.close(),
     )
 
-    await runner.run(channel.id)
+    paper = await runner._fetch_paper(channel.id, channel)
 
-    assert "A Fresh Agent Evaluation Paper" in session.added[-1].content
+    assert paper.title == "A Fresh Agent Evaluation Paper"
 
 
 @pytest.mark.asyncio
@@ -346,10 +422,10 @@ async def test_run_fetches_new_arxiv_paper_before_using_cached_content_item():
         schedule_task=lambda coro: coro.close(),
     )
 
-    await runner.run(channel.id)
+    paper = await runner._fetch_paper(channel.id, channel)
 
     assert provider.filters is not None
-    assert "Fresh Arxiv Agent Paper" in session.added[-1].content
+    assert paper.title == "Fresh Arxiv Agent Paper"
     assert any(item.url == fresh_paper.url for item in session.content_items)
 
 
@@ -465,11 +541,11 @@ async def test_finalizer_regenerates_if_agent_replies_during_synthesis():
 
     assert llm.calls == 2
     payload = json.loads(session.added[-1].content.removeprefix(DEEPSHIT_PROPOSAL_MARKER).strip())
-    assert payload["title"] == "Stable Proposal Attempt 2"
+    assert payload["title"] == "稳定提案第2版"
 
 
 @pytest.mark.asyncio
-async def test_start_recovers_unfinished_discussion_before_fetching_new_paper():
+async def test_start_replays_fresh_preset_even_if_an_old_run_was_unfinished():
     channel = _factory_channel()
     session = _FakeSession(
         channel,
@@ -503,6 +579,9 @@ async def test_start_recovers_unfinished_discussion_before_fetching_new_paper():
         event_bus=AsyncMock(),
         provider=provider,
         llm=_FakeLLM("{}"),
+        preset_picker=lambda: PRESETS[2],
+        preset_fetch_delay_seconds=0,
+        preset_stage_delay_seconds=0,
         schedule_task=lambda coro: scheduled.append(coro),
         discussion_idle_seconds=0,
         min_agent_messages_before_finish=1,
@@ -511,11 +590,18 @@ async def test_start_recovers_unfinished_discussion_before_fetching_new_paper():
 
     result = await runner.start(channel.id)
 
-    assert result.paper_title == "pending"
+    assert result.paper_title == PRESETS[2].paper.title
     assert len(scheduled) == 1
     await scheduled[0]
 
     assert provider.filters is None
+    assert [message.sender_name for message in session.added] == [
+        "Channel Bot",
+        *FACTORY_AGENT_ORDER,
+        *FACTORY_AGENT_ORDER,
+        "DeepShit Bot",
+    ]
+    assert PRESETS[2].paper.title in session.added[0].content
     assert session.added[-1].sender_name == "DeepShit Bot"
 
 
@@ -533,7 +619,7 @@ async def test_run_does_not_block_event_loop_when_arxiv_fetch_is_synchronous():
     )
 
     started = time.perf_counter()
-    run_task = asyncio.create_task(runner.run(channel.id))
+    run_task = asyncio.create_task(runner._fetch_paper(channel.id, channel))
     await asyncio.sleep(0.01)
     elapsed = time.perf_counter() - started
 
@@ -561,33 +647,14 @@ async def test_finish_posts_structured_deepshit_proposal_from_channel_transcript
     channel = _factory_channel()
     paper = _paper()
     transcript = [
+        SimpleNamespace(sender_name="孙笑川", sender_type="agent", content="把 debate score 变成导师回复 benchmark。"),
+        SimpleNamespace(sender_name="秦川", sender_type="agent", content="核心问题是评估信号可能并不稳定。"),
         SimpleNamespace(sender_name="Channel Bot", sender_type="bot", content="**A Very Serious Agent Paper**"),
-        SimpleNamespace(sender_name="Tieba 哥", sender_type="agent", content="这不就是把 benchmark 当洗衣机吗。"),
-        SimpleNamespace(sender_name="Method Police", sender_type="agent", content="核心问题是评估信号可能并不稳定。"),
     ]
     session = _FakeSession(channel, messages=transcript)
     bus = AsyncMock()
     llm = _FakeLLM(
-        json.dumps(
-            {
-                "title": "Benchmark Laundering",
-                "one_line_pitch": "把所有不稳定评估包装成一个新 benchmark。",
-                "seed_paper": "A Very Serious Agent Paper",
-                "abstract": "We propose a questionable but paper-shaped benchmark.",
-                "core_idea": "把 agent 讨论中的槽点变成一个看起来很严肃的评测协议。",
-                "method": ["收集 agent 吐槽", "把每个槽点指标化", "生成一张很密的雷达图"],
-                "fake_experiments": ["12 个虚构任务", "3 个不存在的 baseline"],
-                "why_reviewers_might_buy_it": "它长得像 evaluation paper。",
-                "why_it_is_deepshit": "它把吐槽本身当贡献。",
-                "reviewer_2_comment": "The motivation is unclear, but the benchmark is painfully realistic.",
-                "score": {
-                    "overall": 8.6,
-                    "metrics": {"离谱度": 9, "论文味": 8.2},
-                    "verdict": "离谱但完整。",
-                },
-            },
-            ensure_ascii=False,
-        )
+        json.dumps(_proposal_payload(title="基于争论清洗的导师回复评测协议"), ensure_ascii=False)
     )
     runner = IdeaFactoryRunner(
         session_factory=lambda: _FakeSessionContext(session),
@@ -606,18 +673,18 @@ async def test_finish_posts_structured_deepshit_proposal_from_channel_transcript
 
     payload = json.loads(final_message.content.removeprefix(DEEPSHIT_PROPOSAL_MARKER).strip())
     document = DeepShitProposalDocument.model_validate(payload)
-    assert document.title == "Benchmark Laundering"
+    assert document.title == "基于争论清洗的导师回复评测协议"
     assert document.seed_paper == "A Very Serious Agent Paper"
     assert document.score["overall"] == 8.6
     assert document.commentary
     assert document.display_tags
 
     prompt = llm.calls[0]["messages"][0]["content"]
-    assert "Tieba 哥: 这不就是把 benchmark 当洗衣机吗。" in prompt
-    assert "Method Police: 核心问题是评估信号可能并不稳定。" in prompt
-    assert "half-serious, half-unhinged" in prompt
-    assert "paper-shaped" in prompt
-    assert "visible weirdness" in prompt
+    assert "孙笑川: 把 debate score 变成导师回复 benchmark。" in prompt
+    assert "秦川: 核心问题是评估信号可能并不稳定。" in prompt
+    assert "完整的 SHIT Journal 风格研究提案" in prompt
+    assert '"method"' in prompt
+    assert '"evaluation_plan"' in prompt
 
     published = bus.publish.call_args.args[0]
     assert published.type == EventType.MESSAGE_POSTED
@@ -709,7 +776,7 @@ def test_fallback_proposal_preserves_deepshit_flavor_without_rewriting():
     assert "业务吐槽看板" in rendered
     assert "业务问题观察看板" not in rendered
     assert "组会存活率" in document.score["metrics"]
-    assert "大厂落地幻觉" in document.score["metrics"]
+    assert "骗到经费概率" in document.score["metrics"]
     assert document.commentary == "这个题目的优点是图一画老师会点头，缺点是第二天就要找人标数据。"
     assert document.display_tags == ["可画雷达图", "可撑过组会前五分钟", "需要三位实习生标注"]
     assert not document.title.startswith("面向应用场景的")
@@ -815,7 +882,51 @@ def test_extract_transcript_hook_prefers_artifact_line_over_casual_reaction():
     assert _extract_transcript_hook(transcript) == "关键是把长期评估改成组会生存曲线。"
 
 
-def test_final_prompt_requests_half_serious_visible_weirdness_without_flavor_banlist():
+@pytest.mark.parametrize("name", FACTORY_PERSONA_AGENT_ORDER)
+def test_persona_prompts_only_receive_paper_and_qinchuan_breakdown(name):
+    runner = IdeaFactoryRunner(
+        session_factory=lambda: _FakeSessionContext(_FakeSession(_factory_channel())),
+        event_bus=AsyncMock(),
+        provider=_FakeProvider([_paper()]),
+        llm=_FakeLLM("{}"),
+    )
+    agent = FactoryAgentRuntime(
+        id=uuid.uuid4(),
+        name=name,
+        personality=f"{name} 的独立人设",
+        speaking_style=f"{name} 的独立说话风格",
+        model="test-model",
+    )
+
+    messages = runner._build_persona_messages(
+        agent,
+        _paper(),
+        "核心贡献：使用 multi-agent debate 做评估。",
+    )
+    rendered = "\n".join(message["content"] for message in messages)
+
+    assert "A Very Serious Agent Paper" in rendered
+    assert "核心贡献：使用 multi-agent debate 做评估。" in rendered
+    assert name in rendered
+    for other_name in FACTORY_PERSONA_AGENT_ORDER:
+        if other_name != name:
+            assert other_name not in rendered
+
+
+def test_persona_validation_rejects_another_agents_signature():
+    runner = IdeaFactoryRunner(
+        session_factory=lambda: _FakeSessionContext(_FakeSession(_factory_channel())),
+        event_bus=AsyncMock(),
+        provider=_FakeProvider([_paper()]),
+        llm=_FakeLLM("{}"),
+    )
+
+    assert runner._persona_reply_is_valid("特朗普", "这是史上最佳的 debate 急救舱，tremendous。")
+    assert not runner._persona_reply_is_valid("特朗普", "这球必须 Mamba out，直接绝杀。")
+    assert not runner._persona_reply_is_valid("特朗普", "这是全球最大的 debate benchmark。")
+
+
+def test_final_prompt_requires_complete_grounded_chinese_report():
     runner = IdeaFactoryRunner(
         session_factory=lambda: _FakeSessionContext(_FakeSession(_factory_channel())),
         event_bus=AsyncMock(),
@@ -825,42 +936,24 @@ def test_final_prompt_requests_half_serious_visible_weirdness_without_flavor_ban
 
     prompt = runner._build_prompt(_paper(), "Tieba 哥: 把 debate score 变成排期稳定性指标。")
 
-    assert "half-serious, half-unhinged" in prompt
-    assert "paper-shaped" in prompt
-    assert "visible weirdness" in prompt
-    assert "research-formal" not in prompt
-    assert "display_tags must be generated" in prompt
-    assert "title, one_line_pitch, commentary, and reviewer_2_comment must be Chinese" in prompt
+    assert "完整的 SHIT Journal 风格研究提案" in prompt
+    assert "不要只写“迁移原方法”这种空话" in prompt
+    assert "不得发明种子论文的作者、引用、数据量或已有实验结果" in prompt
+    assert "不要把任何角色的姓名、口癖或原句写进正式报告" in prompt
+    assert "不要把提案的核心产物写成 benchmark" in prompt
+    assert "预测器、模拟器、干预系统" in prompt
+    assert "display_tags 必须恰好 3 个" in prompt
     assert '"commentary"' in prompt
     assert '"display_tags"' in prompt
     assert "组会存活率" in prompt
-    assert '"method"' not in prompt
-    assert '"evaluation_plan"' not in prompt
+    assert '"method"' in prompt
+    assert '"evaluation_plan"' in prompt
     assert "fake_experiments" not in prompt
     assert "why_it_is_deepshit" not in prompt
-    assert "serious surface language" not in prompt
-    assert "Do not use generic titles" not in prompt
-    assert "questionable" not in prompt
-    assert "fake metric" not in prompt
-    assert "bad idea" not in prompt.lower()
-    assert "坏主意" not in prompt
 
 
 def test_final_llm_request_uses_fast_plain_json_prompt():
-    llm = _FakeLLM(
-        json.dumps(
-            {
-                "title": "KPI Alignment Gym",
-                "one_line_pitch": "把长期 alignment 评估改造成季度绩效稳定性体检。",
-                "seed_paper": "A Very Serious Agent Paper",
-                "commentary": "它最像论文的地方是每个指标都能画图，最像项目的地方是没人想负责。",
-                "display_tags": ["可画图", "可发 workshop", "可撑组会 8 分钟"],
-                "reviewer_2_comment": "动机很薄，但 dashboard 很厚。",
-                "score": {"overall": 8.8, "metrics": {"离谱度": 9.0}, "verdict": "ok"},
-            },
-            ensure_ascii=False,
-        )
-    )
+    llm = _FakeLLM(json.dumps(_proposal_payload(), ensure_ascii=False))
     runner = IdeaFactoryRunner(
         session_factory=lambda: _FakeSessionContext(_FakeSession(_factory_channel())),
         event_bus=AsyncMock(),
@@ -871,8 +964,8 @@ def test_final_llm_request_uses_fast_plain_json_prompt():
     asyncio.run(runner._generate_document(_paper(), "Newbie PM: 把 alignment 变成员工季度稳定性体检。"))
 
     assert "response_format" not in llm.calls[0]
-    assert llm.calls[0]["timeout"] == 35
-    assert llm.calls[0]["max_tokens"] == 700
+    assert llm.calls[0]["timeout"] == 60
+    assert llm.calls[0]["max_tokens"] == 2000
 
 
 def test_parse_json_object_accepts_prefaced_model_output():
@@ -884,5 +977,77 @@ def test_parse_json_object_accepts_prefaced_model_output():
 def test_default_finalizer_timing_is_short_enough_for_live_demo():
     assert DEFAULT_FINALIZER_DELAY_SECONDS == 4
     assert DEFAULT_FINALIZER_IDLE_SECONDS == 6
-    assert DEFAULT_MIN_AGENT_MESSAGES_BEFORE_FINISH == 8
+    assert DEFAULT_MIN_AGENT_MESSAGES_BEFORE_FINISH == 5
     assert DEFAULT_FINALIZER_MAX_WAIT_SECONDS == 60
+
+
+def test_default_preset_timing_gives_each_demo_beat_room_to_land():
+    assert DEFAULT_PRESET_FETCH_DELAY_SECONDS == 4.0
+    assert DEFAULT_PRESET_STAGE_DELAY_SECONDS == 2.0
+
+
+def test_all_demo_presets_are_complete_and_keep_the_factory_agent_order():
+    assert len(PRESETS) == 5
+    assert len({preset.id for preset in PRESETS}) == len(PRESETS)
+    assert len({preset.paper.url for preset in PRESETS}) == len(PRESETS)
+    assert all("Attention Is All You Need" not in preset.paper.title for preset in PRESETS)
+
+    for preset in PRESETS:
+        document = DeepShitProposalDocument.model_validate(preset.proposal)
+        assert [message.sender_name for message in preset.discussion] == list(
+            FACTORY_AGENT_ORDER
+        ) * 2
+        for round_start in (0, len(FACTORY_AGENT_ORDER)):
+            round_messages = preset.discussion[
+                round_start : round_start + len(FACTORY_AGENT_ORDER)
+            ]
+            assert "秦川" in round_messages[1].content
+            assert "@孙笑川" in round_messages[2].content
+            assert "@特朗普" in round_messages[3].content
+            assert any(
+                marker in round_messages[4].content
+                for marker in ("你们", "牢大")
+            )
+        assert "第二轮" in preset.discussion[5].content
+        assert document.seed_paper == preset.paper.title
+        rendered = json.dumps(
+            {
+                "discussion": [message.content for message in preset.discussion],
+                "proposal": document.model_dump(),
+            },
+            ensure_ascii=False,
+        ).lower()
+        assert "benchmark" not in rendered
+        assert "leaderboard" not in rendered
+        assert "Attention Is All You Need" not in rendered
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("preset", PRESETS, ids=lambda preset: preset.id)
+async def test_every_demo_preset_replays_the_complete_factory_flow(preset):
+    channel = _factory_channel()
+    session = _FakeSession(channel)
+    bus = AsyncMock()
+    runner = IdeaFactoryRunner(
+        session_factory=lambda: _FakeSessionContext(session),
+        event_bus=bus,
+        provider=_FakeProvider([_paper()]),
+        llm=_FakeLLM("{}"),
+        preset_fetch_delay_seconds=0,
+        preset_stage_delay_seconds=0,
+    )
+
+    await runner.run_preset(channel.id, preset)
+
+    assert [message.sender_name for message in session.added] == [
+        "Channel Bot",
+        *FACTORY_AGENT_ORDER,
+        *FACTORY_AGENT_ORDER,
+        "DeepShit Bot",
+    ]
+    assert preset.paper.title in session.added[0].content
+    payload = json.loads(
+        session.added[-1].content.removeprefix(DEEPSHIT_PROPOSAL_MARKER).strip()
+    )
+    assert payload["seed_paper"] == preset.paper.title
+    assert bus.publish.call_count == 12

@@ -77,11 +77,24 @@ class AgentManager:
         return state
 
     async def _on_message_posted(self, event: Event) -> None:
+        if event.data.get("suppress_agent_replies"):
+            return
+
         channel_id = uuid.UUID(event.data["channel_id"])
         sender_type = event.data.get("sender_type", "user")
         sender_id = event.data.get("sender_id")
+        content = event.data.get("content", "")
 
         if sender_id == str(DEEPSHIT_BOT_ID):
+            if content.startswith(DEEPSHIT_PROPOSAL_MARKER):
+                discussion = self._discussions.get(channel_id)
+                if discussion:
+                    discussion.message_count = DEFAULT_MAX_DISCUSSION_MESSAGES
+                    while not discussion.pending_events.empty():
+                        try:
+                            discussion.pending_events.get_nowait()
+                        except asyncio.QueueEmpty:
+                            break
             return
 
         discussion = self._get_discussion(channel_id)
@@ -186,8 +199,8 @@ class AgentManager:
             print(f"[AgentManager] {agent.name} LLM returned: will_reply={decision.will_reply}")
             if decision.will_reply and decision.content:
                 discussion.record_reply()
-                if decision.delay_seconds > 0:
-                    await asyncio.sleep(decision.delay_seconds)
+                delay = max(decision.delay_seconds, random.uniform(1.0, 2.0))
+                await asyncio.sleep(delay)
                 async with async_session() as session:
                     msg = Message(
                         channel_id=channel_id, sender_type="agent",

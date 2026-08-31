@@ -29,6 +29,7 @@ class EventBus:
         self._channel_name = channel_name
         self._pubsub = None
         self._listener_task: asyncio.Task | None = None
+        self._dispatched_ids: set[str] = set()
 
     def subscribe(self, event_type: EventType, handler: Handler) -> None:
         self._handlers[event_type].append(handler)
@@ -76,6 +77,8 @@ class EventBus:
                 event = self._deserialize_event(message["data"])
             except Exception as exc:
                 print(f"[EventBus] Failed to decode message: {exc}")
+                continue
+            if event.event_id in self._dispatched_ids:
                 continue
             await self._dispatch(event)
 
@@ -126,10 +129,10 @@ class EventBus:
             await self._close_redis()
 
     async def publish(self, event: Event) -> None:
+        self._dispatched_ids.add(event.event_id)
+        if len(self._dispatched_ids) > 500:
+            self._dispatched_ids = set(list(self._dispatched_ids)[-200:])
         redis_client = await self._ensure_redis()
         if redis_client is not None and self._enable_redis:
             await redis_client.publish(self._channel_name, self._serialize_event(event))
-            if self._listener_task is None:
-                await self._dispatch(event)
-            return
         await self._dispatch(event)

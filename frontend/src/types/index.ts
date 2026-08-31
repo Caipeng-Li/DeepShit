@@ -74,3 +74,28 @@ export interface DeepShitProposalDocument {
     verdict?: string;
   };
 }
+
+export interface RunSummary {
+  id: string;
+  timestamp: string;
+  paper_title: string | null;
+  proposal_title: string | null;
+}
+
+export interface RunDetail {
+  id: string;
+  timestamp: string;
+  seed_paper: {
+    title: string;
+    authors: string[];
+    url: string;
+    summary: string;
+  };
+  discussion: {
+    sender_name: string;
+    sender_type: string;
+    content: string;
+    created_at: string | null;
+  }[];
+  proposal: DeepShitProposalDocument;
+}

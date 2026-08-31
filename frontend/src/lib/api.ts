@@ -1,4 +1,4 @@
-import type { AgentSummary, Channel, IdeaFactoryRunStarted, Message } from "@/types";
+import type { AgentSummary, Channel, IdeaFactoryRunStarted, Message, RunSummary, RunDetail } from "@/types";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
@@ -29,4 +29,6 @@ export const api = {
     fetchAPI<IdeaFactoryRunStarted>(`/chat/channels/${channelId}/idea-factory/runs`, {
       method: "POST",
     }),
+  getRuns: () => fetchAPI<RunSummary[]>("/chat/runs"),
+  getRun: (runId: string) => fetchAPI<RunDetail>(`/chat/runs/${runId}`),
 };

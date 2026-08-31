@@ -10,15 +10,17 @@ import { MemberList } from "@/components/layout/member-list";
 import { MessageList } from "@/components/chat/message-list";
 import { MessageInput } from "@/components/chat/message-input";
 import { FactoryProgress } from "@/components/chat/factory-progress";
+import { RunHistoryButton, RunHistoryPanel } from "@/components/chat/run-history";
 import { Button } from "@/components/ui/button";
 import { FlaskConical, Trash2 } from "lucide-react";
 
 const PROPOSAL_MARKER = "<!-- deepshit-proposal -->";
+const PRESET_AGENT_MESSAGE_TARGET = 10;
 
 type FactoryStage = "idle" | "fetching" | "discussing" | "synthesizing" | "done";
 
-function deriveFactoryStage(messages: { sender_type: string; sender_name?: string; content: string }[], startingFactory: boolean): FactoryStage {
-  if (messages.length === 0 && !startingFactory) return "idle";
+function deriveFactoryStage(messages: { sender_type: string; sender_name?: string; content: string }[], factoryRunStarted: boolean): FactoryStage {
+  if (!factoryRunStarted) return "idle";
 
   const lastPaperIndex = messages.findLastIndex(
     (m) => m.sender_type === "bot" && (m.sender_name || "") === "Channel Bot"
@@ -30,10 +32,9 @@ function deriveFactoryStage(messages: { sender_type: string; sender_name?: strin
   if (hasProposalAfterPaper) return "done";
   if (lastPaperIndex >= 0) {
     const agentMsgsAfterPaper = messages.slice(lastPaperIndex + 1).filter((m) => m.sender_type === "agent");
-    return agentMsgsAfterPaper.length >= 6 ? "synthesizing" : "discussing";
+    return agentMsgsAfterPaper.length >= PRESET_AGENT_MESSAGE_TARGET ? "synthesizing" : "discussing";
   }
-  if (startingFactory) return "fetching";
-  return "idle";
+  return "fetching";
 }
 
 export default function ChannelPage() {
@@ -41,28 +42,32 @@ export default function ChannelPage() {
   const channelId = params?.channelId as string;
   const { channels, loading: channelsLoading } = useChannels();
   const { messages, loading, sendMessage, clearMessages } = useMessages(channelId);
-  const [startingFactory, setStartingFactory] = useState(false);
+  const [factoryRunStartIndex, setFactoryRunStartIndex] = useState<number | null>(null);
   const [clearingMessages, setClearingMessages] = useState(false);
   const [factoryError, setFactoryError] = useState<string | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
 
   const channel = channels.find((c) => c.id === channelId);
   const isFactoryChannel = channel?.name === "idea-factory";
 
   const factoryStage = useMemo(
-    () => (isFactoryChannel ? deriveFactoryStage(messages, startingFactory) : "idle"),
-    [messages, startingFactory, isFactoryChannel]
+    () =>
+      isFactoryChannel && factoryRunStartIndex !== null
+        ? deriveFactoryStage(messages.slice(factoryRunStartIndex), true)
+        : "idle",
+    [messages, factoryRunStartIndex, isFactoryChannel]
   );
+  const factoryRunning = factoryStage !== "idle" && factoryStage !== "done";
 
   const startIdeaFactory = async () => {
-    if (!channelId || startingFactory) return;
+    if (!channelId || factoryRunning) return;
     setFactoryError(null);
-    setStartingFactory(true);
+    setFactoryRunStartIndex(messages.length);
     try {
       await api.startIdeaFactoryRun(channelId);
     } catch {
       setFactoryError("这轮没点着，检查后端或 arXiv 后再试。");
-    } finally {
-      setStartingFactory(false);
+      setFactoryRunStartIndex(null);
     }
   };
 
@@ -72,6 +77,7 @@ export default function ChannelPage() {
     setClearingMessages(true);
     try {
       await clearMessages();
+      setFactoryRunStartIndex(null);
     } catch {
       setFactoryError("清空失败，检查后端后再试。");
     } finally {
@@ -95,13 +101,14 @@ export default function ChannelPage() {
                 <Button
                   type="button"
                   onClick={startIdeaFactory}
-                  disabled={startingFactory}
+                  disabled={factoryRunning}
                   size="lg"
                   className="h-full rounded-2xl bg-amber-300 px-4 text-zinc-950 hover:bg-amber-200"
                 >
                   <FlaskConical className="size-4" />
-                  {startingFactory ? "Generating" : "Generate"}
+                  {factoryRunning ? "Running..." : "Generate"}
                 </Button>
+                <RunHistoryButton onClick={() => setHistoryOpen(true)} />
                 <Button
                   type="button"
                   onClick={resetFactoryMessages}
@@ -129,6 +136,7 @@ export default function ChannelPage() {
         <MessageInput onSend={sendMessage} />
       </div>
       <MemberList channelName={channel?.name} />
+      {historyOpen && <RunHistoryPanel onClose={() => setHistoryOpen(false)} />}
     </>
   );
 }

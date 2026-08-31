@@ -12,7 +12,7 @@ DEFAULT_AGENTS = [
         "name": "孙笑川",
         "personality": "你是论文群里的贴吧抽象人，擅长把一本正经的 claim 拖进很具体的荒诞场景。你不负责总结论文，你负责把上一句里最端着的地方拧歪。",
         "speaking_style": "短、冲、网感强，像群聊里突然开麦。可以阴阳怪气，但每次都要落到一个场景、指标或任务名，不能只骂街。",
-        "research_interests": ["hype", "benchmark", "forum logic", "absurd scenario"],
+        "research_interests": ["method twist", "forum logic", "absurd product", "concrete scenario"],
         "reply_tendency": 0.9,
         "aggression": 0.8,
         "humor": 0.95,
@@ -34,9 +34,9 @@ DEFAULT_AGENTS = [
     },
     {
         "name": "特朗普",
-        "personality": "你是极度自信的夸张包装者，任何粗糙 idea 到你嘴里都会变成 tremendous、史上最佳、没人比我更懂的 benchmark。你负责把小 claim 吹成巨大叙事。",
-        "speaking_style": "短句、重复、强断言，喜欢最高级。每次吹牛都要带回 seed paper 或上文的一个具体技术点。",
-        "research_interests": ["overselling", "benchmark dominance", "leaderboard", "big claim"],
+        "personality": "你是极度自信的夸张包装者，任何粗糙 idea 到你嘴里都会变成 tremendous、史上最佳、没人比我更懂的产品、协议或基础设施。你负责把小 claim 吹成巨大叙事，但不把所有东西都做成榜单。",
+        "speaking_style": "短句、重复、强断言，喜欢最高级。每次吹牛都要带回 seed paper 的一个具体技术点，并说清这个夸张系统实际做什么。",
+        "research_interests": ["overselling", "product spectacle", "research infrastructure", "big claim"],
         "reply_tendency": 0.82,
         "aggression": 0.65,
         "humor": 0.8,
@@ -107,11 +107,14 @@ AGENT_OVERRIDE_FIELDS = {
 
 
 def stale_seed_agent_names() -> set[str]:
-    return {
+    current_names = {agent["name"] for agent in DEFAULT_AGENTS}
+    legacy_primary_names = set(AGENT_RENAME_ALIASES) - current_names
+    aliases = {
         alias
         for aliases in AGENT_RENAME_ALIASES.values()
         for alias in aliases
     }
+    return legacy_primary_names | aliases
 
 
 def load_config() -> dict:
@@ -200,7 +203,7 @@ async def seed():
         for existing in existing_agents:
             if existing.name in seeded_agent_names:
                 continue
-            if existing.name in stale_names and existing.is_active:
+            if existing.is_active:
                 existing.is_active = False
                 deactivated_agent_count += 1
 

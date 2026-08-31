@@ -95,10 +95,8 @@ def test_new_idea_factory_agent_roster_replaces_old_paper_discussion_roles():
         "孙笑川",
         "牢大",
         "特朗普",
-        "马保国",
-        "张三",
-        "王司徒",
-        "丁真",
+        "秦川",
+        "奶龙",
     }
 
     for old_name in [
@@ -116,6 +114,10 @@ def test_new_idea_factory_agent_roster_replaces_old_paper_discussion_roles():
         "Devil's Advocate",
         "Reviewer No.2",
         "Newbie",
+        "马保国",
+        "张三",
+        "王司徒",
+        "丁真",
     ]:
         assert old_name not in names
 
@@ -166,5 +168,11 @@ def test_stale_seed_agent_names_include_old_roster_aliases_but_not_current_names
 
     assert "Dr. KPI" in stale_names
     assert "Tieba 哥" in stale_names
+    assert "马保国" in stale_names
+    assert "张三" in stale_names
+    assert "王司徒" in stale_names
+    assert "丁真" in stale_names
     assert "牢大" not in stale_names
+    assert "秦川" not in stale_names
+    assert "奶龙" not in stale_names
     assert stale_names.isdisjoint(current_names)

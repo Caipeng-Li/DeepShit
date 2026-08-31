@@ -115,6 +115,32 @@ async def test_agent_manager_ignores_deepshit_final_artifact_messages(agent_conf
 
 
 @pytest.mark.asyncio
+async def test_agent_manager_ignores_runner_managed_factory_agent_messages(agent_config):
+    config, channel = agent_config
+    manager = AgentManager(event_bus=EventBus(), llm=AsyncMock())
+    manager.register_agent(config)
+    manager._agent_reply = AsyncMock()
+
+    await manager._on_message_posted(
+        Event(
+            type=EventType.MESSAGE_POSTED,
+            data={
+                "channel_id": str(channel),
+                "sender_type": "agent",
+                "sender_id": str(uuid.uuid4()),
+                "sender_name": "秦川",
+                "content": "这是一条由 Idea Factory 编排器管理的拆解。",
+                "suppress_agent_replies": True,
+            },
+        )
+    )
+    await asyncio.sleep(0)
+
+    manager._agent_reply.assert_not_called()
+    assert channel not in manager._discussions
+
+
+@pytest.mark.asyncio
 async def test_legacy_scholar_tea_no_longer_triggers_external_research_lookup():
     channel = uuid.uuid4()
     config = AgentConfig(
@@ -171,10 +197,10 @@ def test_reply_prompt_pushes_agents_toward_deepshit_idea_divergence():
         memory_context="(no memories)",
     )
 
-    assert "strange paper-group-chat participant" in prompt
-    assert "React to the last speaker" in prompt
-    assert "one concrete detail from the seed paper or recent conversation" in prompt
-    assert "push the idea one step weirder or more paper-shaped" in prompt
+    assert "论文讨论群里的奇葩成员" in prompt
+    assert "对最后一条消息做出反应" in prompt
+    assert "从种子论文或对话里抓一个具体细节" in prompt
+    assert "推向更离谱或更像论文的方向" in prompt
     assert "Do not summarize the paper" not in prompt
     assert "Do not all sound academic" not in prompt
     assert "bad research idea" not in prompt.lower()
@@ -217,14 +243,10 @@ def test_default_agent_styles_have_distinct_comedic_roles():
     assert "mamba out" in styles["牢大"]
     assert "tremendous" in styles["特朗普"]
     assert "史上最佳" in styles["特朗普"]
-    assert "接化发" in styles["马保国"]
-    assert "五连鞭" in styles["马保国"]
-    assert "规则漏洞" in styles["张三"]
-    assert "评审 loophole" in styles["张三"]
-    assert "老夫" in styles["王司徒"]
-    assert "破防" in styles["王司徒"]
-    assert "芝士雪豹" in styles["丁真"]
-    assert "电子烟" in styles["丁真"]
+    assert "拆解" in styles["秦川"] or "专业" in styles["秦川"]
+    assert "清晰" in styles["秦川"]
+    assert "抽象" in styles["奶龙"]
+    assert "表情包" in styles["奶龙"] or "阴间" in styles["奶龙"]
 
 
 def test_reply_prompt_requires_short_forum_like_messages():
@@ -238,9 +260,9 @@ def test_reply_prompt_requires_short_forum_like_messages():
         memory_context="(no memories)",
     )
 
-    assert "Keep it short: one or two chat messages" in prompt
-    assert "Do not force catchphrases" in prompt
-    assert "personal attacks on authors" in prompt
+    assert "短！一两句话，像群聊里的一条消息" in prompt
+    assert "用你自己的语气和口癖" in prompt
+    assert "不要人身攻击作者" in prompt
     assert "需求我接" not in prompt
     assert "我来接" not in prompt
     assert "冷面审稿人" not in prompt
@@ -266,10 +288,10 @@ def test_default_agent_styles_do_not_contain_fixed_catchphrase_templates():
 
 def test_reply_prompt_does_not_use_flavor_word_banlist():
     prompt = DECISION_PROMPT_TEMPLATE.format(
-        agent_name="丁真",
-        personality="pure misreading and concrete innocence",
-        speaking_style="occasional 芝士雪豹 and 电子烟 motifs",
-        research_interests="misreading, scenario",
+        agent_name="奶龙",
+        personality="internet absurdist, meme-level existence",
+        speaking_style="abstract, deadpan humor, says unhinged things calmly",
+        research_interests="抽象, shitpost, meme logic",
         research_context="(no external research)",
         context_messages="paper discussion",
         memory_context="(no memories)",

@@ -1,14 +1,14 @@
 # LLM 配置
 # defaults 是全局兜底，每个 agent 可以覆盖任意字段
 defaults:
-  # model: openai/deepseek-v3.2-gw
-  model: openai/deepseek-v4-flash
+  model: openai/deepseek-v3.2-gw
+  # model: openai/deepseek-v4-flash
   api_key: "6c5c96209c4ef126a87fbe9840fab7c346b4c6fb6a57529fce7dea01c683fd1b"
   api_base_url: "https://uni-api.cstcloud.cn/v1"
 
 # Idea Factory 最终总结模型单独用快模型，避免现场演示出卡片时超时
 idea_factory:
-  model: openai/deepseek-v4-flash
+  model: openai/deepseek-v3.2-gw
 
 # Agent 配置
 # 只需要写你想覆盖 defaults 的字段，其他字段自动继承

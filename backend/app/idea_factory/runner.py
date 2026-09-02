@@ -21,7 +21,6 @@ from app.models.message import Message
 from app.idea_factory.presets import (
     IdeaFactoryPreset,
     PresetAgentMessage,
-    choose_random_preset,
 )
 from app.providers.arxiv_provider import ArxivProvider
 from app.providers.base import ContentItemData
@@ -301,7 +300,6 @@ class IdeaFactoryRunner:
         preset_fetch_delay_seconds: float = DEFAULT_PRESET_FETCH_DELAY_SECONDS,
         preset_stage_delay_seconds: float = DEFAULT_PRESET_STAGE_DELAY_SECONDS,
         runs_dir: Path | None = None,
-        preset_picker: Callable[[], IdeaFactoryPreset] | None = None,
         schedule_task: Callable[[Coroutine[Any, Any, None]], Any] | None = None,
         clock: Callable[[], datetime] | None = None,
     ):
@@ -322,15 +320,13 @@ class IdeaFactoryRunner:
         self._preset_fetch_delay_seconds = preset_fetch_delay_seconds
         self._preset_stage_delay_seconds = preset_stage_delay_seconds
         self._runs_dir = runs_dir or DEFAULT_RUNS_DIR
-        self._preset_picker = preset_picker or choose_random_preset
         self._schedule_task = schedule_task or asyncio.create_task
         self._clock = clock or (lambda: datetime.now(timezone.utc))
 
     async def start(self, channel_id: uuid.UUID) -> IdeaFactoryRunStarted:
         await self._validate_factory_channel(channel_id)
-        preset = self._preset_picker()
-        self._schedule_task(self.run_preset(channel_id, preset))
-        return IdeaFactoryRunStarted(channel_id=channel_id, paper_title=preset.paper.title)
+        self._schedule_task(self.run(channel_id))
+        return IdeaFactoryRunStarted(channel_id=channel_id, paper_title="pending")
 
     async def run_preset(
         self,

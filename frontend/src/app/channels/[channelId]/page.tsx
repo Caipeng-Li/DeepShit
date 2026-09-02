@@ -15,7 +15,7 @@ import { Button } from "@/components/ui/button";
 import { FlaskConical, Trash2 } from "lucide-react";
 
 const PROPOSAL_MARKER = "<!-- deepshit-proposal -->";
-const PRESET_AGENT_MESSAGE_TARGET = 10;
+const FACTORY_AGENT_MESSAGE_TARGET = 5;
 
 type FactoryStage = "idle" | "fetching" | "discussing" | "synthesizing" | "done";
 
@@ -32,7 +32,7 @@ function deriveFactoryStage(messages: { sender_type: string; sender_name?: strin
   if (hasProposalAfterPaper) return "done";
   if (lastPaperIndex >= 0) {
     const agentMsgsAfterPaper = messages.slice(lastPaperIndex + 1).filter((m) => m.sender_type === "agent");
-    return agentMsgsAfterPaper.length >= PRESET_AGENT_MESSAGE_TARGET ? "synthesizing" : "discussing";
+    return agentMsgsAfterPaper.length >= FACTORY_AGENT_MESSAGE_TARGET ? "synthesizing" : "discussing";
   }
   return "fetching";
 }

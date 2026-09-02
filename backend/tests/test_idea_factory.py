@@ -254,7 +254,7 @@ idea_factory:
 
 
 @pytest.mark.asyncio
-async def test_start_selects_preset_without_calling_provider_or_llm():
+async def test_start_schedules_live_factory_run():
     channel = _factory_channel()
     session = _FakeSession(channel)
     provider = _FakeProvider([_paper()])
@@ -266,14 +266,13 @@ async def test_start_selects_preset_without_calling_provider_or_llm():
         event_bus=bus,
         provider=provider,
         llm=_FakeLLM("{}"),
-        preset_picker=lambda: PRESETS[0],
         schedule_task=lambda coro: scheduled.append(coro),
     )
 
     result = await runner.start(channel.id)
 
     assert result.channel_id == channel.id
-    assert result.paper_title == PRESETS[0].paper.title
+    assert result.paper_title == "pending"
     assert provider.filters is None
     assert not session.added
     assert bus.publish.call_count == 0
@@ -545,7 +544,7 @@ async def test_finalizer_regenerates_if_agent_replies_during_synthesis():
 
 
 @pytest.mark.asyncio
-async def test_start_replays_fresh_preset_even_if_an_old_run_was_unfinished():
+async def test_start_schedules_a_fresh_live_run_even_if_an_old_run_was_unfinished():
     channel = _factory_channel()
     session = _FakeSession(
         channel,
@@ -579,9 +578,6 @@ async def test_start_replays_fresh_preset_even_if_an_old_run_was_unfinished():
         event_bus=AsyncMock(),
         provider=provider,
         llm=_FakeLLM("{}"),
-        preset_picker=lambda: PRESETS[2],
-        preset_fetch_delay_seconds=0,
-        preset_stage_delay_seconds=0,
         schedule_task=lambda coro: scheduled.append(coro),
         discussion_idle_seconds=0,
         min_agent_messages_before_finish=1,
@@ -590,19 +586,11 @@ async def test_start_replays_fresh_preset_even_if_an_old_run_was_unfinished():
 
     result = await runner.start(channel.id)
 
-    assert result.paper_title == PRESETS[2].paper.title
+    assert result.paper_title == "pending"
     assert len(scheduled) == 1
-    await scheduled[0]
-
     assert provider.filters is None
-    assert [message.sender_name for message in session.added] == [
-        "Channel Bot",
-        *FACTORY_AGENT_ORDER,
-        *FACTORY_AGENT_ORDER,
-        "DeepShit Bot",
-    ]
-    assert PRESETS[2].paper.title in session.added[0].content
-    assert session.added[-1].sender_name == "DeepShit Bot"
+    assert not session.added
+    scheduled[0].close()
 
 
 @pytest.mark.asyncio
@@ -1008,7 +996,11 @@ def test_all_demo_presets_are_complete_and_keep_the_factory_agent_order():
                 marker in round_messages[4].content
                 for marker in ("你们", "牢大")
             )
-        assert "第二轮" in preset.discussion[5].content
+        assert not any(
+            marker in message.content
+            for message in preset.discussion
+            for marker in ("第一轮", "第二轮", "第三轮", "收束")
+        )
         assert document.seed_paper == preset.paper.title
         rendered = json.dumps(
             {
